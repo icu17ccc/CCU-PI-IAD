@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAuthenticatedWardUser() {
+      return isSignedIn() && (
+        isVerifiedEmail() ||
+        ('firebase' in request.auth.token &&
+          'sign_in_provider' in request.auth.token.firebase &&
+          request.auth.token.firebase.sign_in_provider == 'anonymous')
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail()
+        && 'email' in request.auth.token
+        && request.auth.token.email == 'icu17ccc@pccms.ac.th';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidBradenDetails() {
+      let d = request.resource.data.bradenDetails;
+      let k = d.keys();
+      return d is map
+        && k.hasAll(['sensory', 'moisture', 'activity', 'mobility', 'nutrition', 'frictionShear'])
+        && k.hasOnly(['sensory', 'moisture', 'activity', 'mobility', 'nutrition', 'frictionShear'])
+        && d.sensory in [1, 2, 3, 4]
+        && d.moisture in [1, 2, 3, 4]
+        && d.activity in [1, 2, 3, 4]
+        && d.mobility in [1, 2, 3, 4]
+        && d.nutrition in [1, 2, 3, 4]
+        && d.frictionShear in [1, 2, 3];
+    }
+
+    function isValidPushDetails() {
+      let d = request.resource.data.pushDetails;
+      let k = d.keys();
+      return d is map
+        && k.hasAll(['lengthWidthScore', 'exudateScore', 'tissueScore', 'areaCm2'])
+        && k.hasOnly(['lengthWidthScore', 'exudateScore', 'tissueScore', 'areaCm2'])
+        && d.lengthWidthScore is int && d.lengthWidthScore >= 0 && d.lengthWidthScore <= 10
+        && d.exudateScore in [0, 1, 2, 3]
+        && d.tissueScore in [0, 1, 2, 3, 4]
+        && d.areaCm2 is number && d.areaCm2 >= 0 && d.areaCm2 <= 10000;
+    }
+
+    function isValidPushHistoryItem() {
+      let item = request.resource.data.pushHistory[0];
+      let k = item.keys();
+      return item is map
+        && k.hasAll(['date', 'widthCm', 'lengthCm', 'areaCm2', 'lengthWidthScore', 'exudateScore', 'tissueScore', 'totalScore', 'assessorId'])
+        && k.hasOnly(['date', 'widthCm', 'lengthCm', 'areaCm2', 'lengthWidthScore', 'exudateScore', 'tissueScore', 'totalScore', 'assessorId', 'assessorName', 'dressingNote'])
+        && item.date is string && item.date.size() == 10
+        && item.widthCm is number && item.lengthCm is number && item.areaCm2 is number
+        && item.lengthWidthScore is int && item.exudateScore in [0, 1, 2, 3] && item.tissueScore in [0, 1, 2, 3, 4]
+        && item.totalScore is int && item.totalScore >= 0 && item.totalScore <= 17
+        && item.assessorId is string && item.assessorId.size() <= 120
+        && (!('assessorName' in item) || (item.assessorName is string && item.assessorName.size() <= 300))
+        && (!('dressingNote' in item) || (item.dressingNote is string && item.dressingNote.size() <= 900));
+    }
+
+    function isValidPatientWound() {
+      let data = request.resource.data;
+      let k = data.keys();
+      return k.hasAll([
+          'hn', 'patientName', 'diagnosis', 'age', 'admitDate', 'woundDiscoveredDate',
+          'woundOriginType', 'woundOriginDetail', 'woundType', 'anatomicalSite',
+          'widthCm', 'lengthCm', 'areaCm2', 'sizingDisplay', 'grading',
+          'bradenAdmissionScore', 'bradenScore', 'bradenRiskLevel', 'bradenDetails',
+          'pushScore', 'pushDetails', 'pushHistory', 'initialCare', 'healedDate',
+          'status', 'nurseEmployeeId', 'nurseName', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && k.size() == 30
+        && data.hn is string && data.hn.size() >= 1 && data.hn.size() <= 64
+        && data.patientName is string && data.patientName.size() <= 360
+        && data.diagnosis is string && data.diagnosis.size() <= 900
+        && data.age is int && data.age >= 0 && data.age <= 130
+        && data.admitDate is string && data.admitDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.woundDiscoveredDate is string && data.woundDiscoveredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.woundOriginType in ['home', 'care_center', 'hospital']
+        && data.woundOriginDetail is string && data.woundOriginDetail.size() <= 360
+        && data.woundType is string && data.woundType.size() <= 900
+        && data.anatomicalSite is string && data.anatomicalSite.size() <= 1200
+        && data.widthCm is number && data.widthCm >= 0 && data.widthCm <= 200
+        && data.lengthCm is number && data.lengthCm >= 0 && data.lengthCm <= 200
+        && data.areaCm2 is number && data.areaCm2 >= 0 && data.areaCm2 <= 10000
+        && data.sizingDisplay is string && data.sizingDisplay.size() <= 240
+        && data.grading is string && data.grading.size() <= 240
+        && data.bradenAdmissionScore is int && data.bradenAdmissionScore >= 6 && data.bradenAdmissionScore <= 23
+        && data.bradenScore is int && data.bradenScore >= 6 && data.bradenScore <= 23
+        && data.bradenRiskLevel is string && data.bradenRiskLevel.size() <= 180
+        && isValidBradenDetails()
+        && data.pushScore is int && data.pushScore >= 0 && data.pushScore <= 17
+        && isValidPushDetails()
+        && data.pushHistory is list && data.pushHistory.size() >= 1 && data.pushHistory.size() <= 30 && isValidPushHistoryItem()
+        && data.initialCare is string && data.initialCare.size() <= 3000
+        && data.healedDate is string && data.healedDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')
+        && data.status in ['active', 'healed']
+        && data.nurseEmployeeId is string && data.nurseEmployeeId.size() <= 120
+        && data.nurseName is string && data.nurseName.size() <= 300
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWoundUpdate(recordId) {
+      let inc = request.resource.data;
+      let ex = resource.data;
+      return isVerifiedEmail()
+        && isValidId(recordId)
+        && isValidPatientWound()
+        && inc.createdByUid == ex.createdByUid
+        && inc.createdAt == ex.createdAt
+        && inc.updatedAt == request.time
+        && isAdmin();
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'action', 'actorRole', 'actorEmployeeId', 'recordId', 'hn', 'summary', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'action', 'actorRole', 'actorEmployeeId', 'recordId', 'hn', 'summary', 'createdByUid', 'createdAt'
+        ])
+        && data.action is string && data.action.size() <= 40
+        && data.action in ['CREATE_RECORD', 'UPDATE_RECORD', 'ADD_PUSH_FOLLOWUP', 'MARK_HEALED', 'DELETE_RECORD', 'EXPORT_CSV', 'NURSE_SHIFT_LOGIN', 'ADMIN_LOGIN']
+        && data.actorRole is string && data.actorRole.size() <= 20 && data.actorRole in ['nurse', 'admin']
+        && data.actorEmployeeId is string && data.actorEmployeeId.size() >= 1 && data.actorEmployeeId.size() <= 180
+        && data.recordId is string && data.recordId.size() <= 128
+        && data.hn is string && data.hn.size() <= 64
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1200
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWoundStat() {
+      let d = request.resource.data;
+      let k = d.keys();
+      return k.hasAll([
+          'woundDiscoveredDate', 'healedDate', 'status', 'woundOriginType',
+          'bradenScore', 'pushScore', 'grading', 'anatomicalSite',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && k.size() == 11
+        && d.woundDiscoveredDate is string && d.woundDiscoveredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.healedDate is string && d.healedDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')
+        && d.status in ['active', 'healed']
+        && d.woundOriginType in ['home', 'care_center', 'hospital']
+        && d.bradenScore is int && d.bradenScore >= 6 && d.bradenScore <= 23
+        && d.pushScore is int && d.pushScore >= 0 && d.pushScore <= 17
+        && d.grading is string && d.grading.size() <= 240
+        && d.anatomicalSite is string && d.anatomicalSite.size() <= 1200
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isVerifiedEmail() && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if false;
+      allow create, update, delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /patients_wounds/{recordId} {
+      allow get: if isVerifiedEmail() && isValidId(recordId) && isAdmin();
+      allow list: if isVerifiedEmail() && isAdmin();
+      allow create: if isAuthenticatedWardUser()
+        && isValidId(recordId)
+        && isValidPatientWound()
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidWoundUpdate(recordId);
+      allow delete: if isVerifiedEmail() && isValidId(recordId) && isAdmin();
+    }
+
+    match /wound_stats/{statId} {
+      allow get: if isAuthenticatedWardUser() && isValidId(statId);
+      allow list: if isAuthenticatedWardUser();
+      allow create: if isValidId(statId)
+        && isValidWoundStat()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAuthenticatedWardUser() && incoming().createdByUid == request.auth.uid) ||
+          (isVerifiedEmail() && isAdmin())
+        );
+      allow update: if isVerifiedEmail()
+        && isValidId(statId)
+        && isValidWoundStat()
+        && isAdmin()
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedEmail() && isValidId(statId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isVerifiedEmail() && isValidId(logId) && isAdmin();
+      allow list: if isVerifiedEmail() && isAdmin();
+      allow create: if isAuthenticatedWardUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix CCU Pressure Injury Registry",
+  "description": "ระบบเก็บข้อมูลสถิติการเกิดแผลกดทับและติดตามการหายของแผล (Braden Scale \u0026 PUSH Tool 3.0) สำหรับหอผู้ป่วยวิกฤตโรคหัวใจและหลอดเลือด",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

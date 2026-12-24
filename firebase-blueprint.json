@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "PatientWoundRecord": {
+      "title": "PatientWoundRecord",
+      "description": "Cardiac CCU pressure injury and wound tracking record with Braden Scale and PUSH Tool 3.0 scores",
+      "type": "object",
+      "properties": {
+        "hn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "patientName": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "diagnosis": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "age": {
+          "type": "integer"
+        },
+        "admitDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "woundDiscoveredDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "woundOriginType": {
+          "type": "string",
+          "enum": ["home", "care_center", "hospital"],
+          "maxLength": 20
+        },
+        "woundOriginDetail": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "woundType": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "anatomicalSite": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "widthCm": {
+          "type": "number"
+        },
+        "lengthCm": {
+          "type": "number"
+        },
+        "areaCm2": {
+          "type": "number"
+        },
+        "sizingDisplay": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "grading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "bradenAdmissionScore": {
+          "type": "integer"
+        },
+        "bradenScore": {
+          "type": "integer"
+        },
+        "bradenRiskLevel": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "bradenDetails": {
+          "type": "object"
+        },
+        "pushScore": {
+          "type": "integer"
+        },
+        "pushDetails": {
+          "type": "object"
+        },
+        "pushHistory": {
+          "type": "array"
+        },
+        "initialCare": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "healedDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "healed"],
+          "maxLength": 20
+        },
+        "nurseEmployeeId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "nurseName": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "hn",
+        "patientName",
+        "diagnosis",
+        "age",
+        "admitDate",
+        "woundDiscoveredDate",
+        "woundOriginType",
+        "woundOriginDetail",
+        "woundType",
+        "anatomicalSite",
+        "widthCm",
+        "lengthCm",
+        "areaCm2",
+        "sizingDisplay",
+        "grading",
+        "bradenAdmissionScore",
+        "bradenScore",
+        "bradenRiskLevel",
+        "bradenDetails",
+        "pushScore",
+        "pushDetails",
+        "pushHistory",
+        "initialCare",
+        "healedDate",
+        "status",
+        "nurseEmployeeId",
+        "nurseName",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable clinical audit trail for record creation, updates, and CSV exports",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "CREATE_RECORD",
+            "UPDATE_RECORD",
+            "ADD_PUSH_FOLLOWUP",
+            "MARK_HEALED",
+            "DELETE_RECORD",
+            "EXPORT_CSV",
+            "NURSE_SHIFT_LOGIN",
+            "ADMIN_LOGIN"
+          ],
+          "maxLength": 40
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["nurse", "admin"],
+          "maxLength": 20
+        },
+        "actorEmployeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "recordId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hn": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "action",
+        "actorRole",
+        "actorEmployeeId",
+        "recordId",
+        "hn",
+        "summary",
+        "createdByUid",
+        "createdAt"
+      ]
+    },
+    "WoundStatRecord": {
+      "title": "WoundStatRecord",
+      "description": "De-identified clinical summary metrics for ward-wide overview charts without PII",
+      "type": "object",
+      "properties": {
+        "woundDiscoveredDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "healedDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "healed"],
+          "maxLength": 20
+        },
+        "woundOriginType": {
+          "type": "string",
+          "enum": ["home", "care_center", "hospital"],
+          "maxLength": 20
+        },
+        "bradenScore": {
+          "type": "integer"
+        },
+        "pushScore": {
+          "type": "integer"
+        },
+        "grading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "anatomicalSite": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "woundDiscoveredDate",
+        "healedDate",
+        "status",
+        "woundOriginType",
+        "bradenScore",
+        "pushScore",
+        "grading",
+        "anatomicalSite",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/patients_wounds/{recordId}": {
+      "schema": { "$ref": "#/entities/PatientWoundRecord" },
+      "description": "Cardiac CCU patient pressure injury and wound tracking records"
+    },
+    "/wound_stats/{statId}": {
+      "schema": { "$ref": "#/entities/WoundStatRecord" },
+      "description": "De-identified clinical summary metrics for daily, monthly, and yearly overview charts"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs of clinical actions and exports"
+    }
+  }
+}

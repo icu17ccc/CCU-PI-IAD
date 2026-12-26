@@ -21,6 +21,11 @@
         "age": {
           "type": "integer"
         },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female", ""],
+          "maxLength": 10
+        },
         "admitDate": {
           "type": "string",
           "minLength": 10,

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { GENDER_LABELS } from '../constants/clinicalData';
 import type { PatientWoundRecord, WoundOriginType } from '../types/clinical';
 
 interface RegistryTableViewProps {
@@ -56,6 +57,7 @@ export const RegistryTableView: React.FC<RegistryTableViewProps> = ({
           rec.hn,
           rec.patientName,
           rec.diagnosis,
+          rec.gender ? GENDER_LABELS[rec.gender] : '',
           rec.anatomicalSite,
           rec.grading,
           rec.woundOriginDetail,
@@ -213,16 +215,17 @@ export const RegistryTableView: React.FC<RegistryTableViewProps> = ({
         </div>
       </div>
 
-      {/* 16-Column Registry Table */}
+      {/* 17-Column Registry Table */}
       <div className="bg-white border border-[#DCE4EC] rounded-xl overflow-hidden">
         <div className="overflow-x-auto clinical-scroll">
-          <table className="w-full text-left border-collapse min-w-[1650px]">
+          <table className="w-full text-left border-collapse min-w-[1710px]">
             <thead>
               <tr className="bg-[#F8FAFC] border-b border-[#DCE4EC] text-[11px] font-semibold text-[#334E68]">
                 <th className="py-3.5 px-3 text-center w-14">ลำดับ</th>
                 <th className="py-3.5 px-3">HN</th>
                 <th className="py-3.5 px-3 min-w-[150px]">ชื่อผู้ป่วย</th>
                 <th className="py-3.5 px-3 min-w-[180px]">Diagnosis</th>
+                <th className="py-3.5 px-3 text-center">เพศ</th>
                 <th className="py-3.5 px-3 text-right">อายุ</th>
                 <th className="py-3.5 px-3">วันที่ admit</th>
                 <th className="py-3.5 px-3">วันที่พบแผล</th>
@@ -241,14 +244,14 @@ export const RegistryTableView: React.FC<RegistryTableViewProps> = ({
               {loading ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
-                    <td colSpan={16} className="py-3.5 px-4">
+                    <td colSpan={17} className="py-3.5 px-4">
                       <div className="h-4 bg-[#F1F5F9] rounded w-full" />
                     </td>
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className="py-12 text-center text-sm text-[#627D98]">
+                  <td colSpan={17} className="py-12 text-center text-sm text-[#627D98]">
                     ไม่พบข้อมูลผู้ป่วยที่ตรงกับเงื่อนไขการค้นหา
                   </td>
                 </tr>
@@ -271,6 +274,9 @@ export const RegistryTableView: React.FC<RegistryTableViewProps> = ({
                       title={rec.diagnosis}
                     >
                       {rec.diagnosis}
+                    </td>
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
+                      {GENDER_LABELS[rec.gender || '']}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums">{rec.age}</td>
                     <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">

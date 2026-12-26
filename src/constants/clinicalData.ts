@@ -12,6 +12,7 @@ export const BLUEPRINT_LIMITS = {
   diagnosisMax: 300,
   diagnosisBytesMax: 900,
   datePattern: /^\d{4}-\d{2}-\d{2}$/,
+  genderMax: 10,
   woundOriginDetailMax: 120,
   woundOriginDetailBytesMax: 360,
   woundTypeMax: 300,
@@ -289,6 +290,12 @@ export const WOUND_ORIGIN_LABELS = {
   home: 'บ้าน',
   care_center: 'ศูนย์ดูแลผู้ป่วย',
   hospital: 'โรงพยาบาล',
+} as const;
+
+export const GENDER_LABELS = {
+  male: 'ชาย',
+  female: 'หญิง',
+  '': '-',
 } as const;
 
 export const WOUND_TYPE_PI = 'Pressure injury (PI)';

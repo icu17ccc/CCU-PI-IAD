@@ -23,6 +23,7 @@ import {
 } from '../constants/clinicalData';
 import type {
   BradenDetails,
+  PatientGender,
   PatientWoundInput,
   PatientWoundRecord,
   StaffSession,
@@ -262,6 +263,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   const [patientName, setPatientName] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [age, setAge] = useState<string>('');
+  const [gender, setGender] = useState<PatientGender>('');
   const [admitDate, setAdmitDate] = useState(todayIso);
   const [woundDiscoveredDate, setWoundDiscoveredDate] = useState(todayIso);
   const [woundOriginType, setWoundOriginType] = useState<WoundOriginType>('hospital');
@@ -319,6 +321,11 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
           ? String(editingRecord.age)
           : ''
       );
+      setGender(
+        editingRecord.gender === 'male' || editingRecord.gender === 'female'
+          ? editingRecord.gender
+          : ''
+      );
       setAdmitDate(editingRecord.admitDate);
       setWoundDiscoveredDate(editingRecord.woundDiscoveredDate);
       setWoundOriginType(editingRecord.woundOriginType);
@@ -358,6 +365,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       setPatientName('');
       setDiagnosis('');
       setAge('');
+      setGender('');
       setAdmitDate(todayIso);
       setWoundDiscoveredDate(todayIso);
       setWoundOriginType('hospital');
@@ -537,6 +545,10 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       setError('กรุณากรอกอายุผู้ป่วยให้ถูกต้อง (0-130 ปี)');
       return;
     }
+    if (!editingRecord && gender !== 'male' && gender !== 'female') {
+      setError('กรุณาเลือกเพศผู้ป่วย (ชาย / หญิง)');
+      return;
+    }
     if (selectedWoundTypes.length === 0) {
       setError('กรุณาเลือกชนิดของแผลอย่างน้อย 1 ตัวเลือก');
       return;
@@ -657,6 +669,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       patientName: patientName.trim().slice(0, BLUEPRINT_LIMITS.patientNameMax),
       diagnosis: diagnosis.trim().slice(0, BLUEPRINT_LIMITS.diagnosisMax),
       age: Math.min(130, Math.max(0, Math.round(parsedAge))),
+      gender,
       admitDate,
       woundDiscoveredDate,
       woundOriginType,
@@ -760,8 +773,8 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
             <h3 className="text-sm font-semibold text-[#0F2942] border-b border-[#DCE4EC] pb-2">
               01. ข้อมูลผู้ป่วยและรายละเอียดแผล
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-2">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   HN <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -777,7 +790,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-5">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   ชื่อผู้ป่วย <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -793,7 +806,35 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-3">
+                <label className="block text-xs font-medium text-[#334E68] mb-1">
+                  เพศ <span className="text-[#B91C1C]">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-1 p-1 bg-[#EDF2F5] rounded-lg">
+                  {(
+                    [
+                      { id: 'male', label: 'ชาย' },
+                      { id: 'female', label: 'หญิง' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={Boolean(editingRecord && session.role !== 'admin')}
+                      onClick={() => setGender(opt.id)}
+                      className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap disabled:opacity-60 ${
+                        gender === opt.id
+                          ? 'bg-white text-[#0E5A6D] shadow-xs font-semibold ring-1 ring-[#0E5A6D]/25'
+                          : 'text-[#486581] hover:text-[#102A43]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-2">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   อายุ (ปี) <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -810,7 +851,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-6">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   Diagnosis <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -825,7 +866,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-3">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   วันที่ Admit <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -839,7 +880,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-3">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   วันที่พบแผล <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -853,7 +894,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-6">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   สถานที่เกิดแผล <span className="text-[#B91C1C]">*</span>
                 </label>
@@ -881,7 +922,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 </div>
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-6">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   ระบุหน่วยงานที่เกิดแผล
                 </label>
@@ -896,7 +937,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               </div>
 
               {/* Part 1: Choose Wound Type(s) */}
-              <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-[#DCE4EC] bg-[#F8FAFC]/60 p-4 space-y-2.5">
+              <div className="sm:col-span-2 lg:col-span-12 rounded-xl border border-[#DCE4EC] bg-[#F8FAFC]/60 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="block text-xs font-semibold text-[#0F2942]">
                     ส่วนที่ 1 · ชนิดของแผล (เลือกได้หลายตัวเลือก){' '}
@@ -937,7 +978,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               </div>
 
               {/* Part 2: Separated PI and IAD Wound Site / Grading / Sizing Panels */}
-              <div className="sm:col-span-2 lg:col-span-4 space-y-3">
+              <div className="sm:col-span-2 lg:col-span-12 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-[#0F2942]">
                     ส่วนที่ 2 · ตำแหน่งแผล ระดับ (Stage/Category) และขนาดแผลแยกตามชนิด{' '}
@@ -1268,7 +1309,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               </div>
 
               {/* Healed Date */}
-              <div className="sm:col-span-2 lg:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-4">
                 <label className="block text-xs font-medium text-[#334E68] mb-1">
                   วันที่แผลหาย (ถ้าหายแล้ว)
                 </label>

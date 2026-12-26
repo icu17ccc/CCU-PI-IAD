@@ -100,11 +100,19 @@ service cloud.firestore {
           'pushScore', 'pushDetails', 'pushHistory', 'initialCare', 'healedDate',
           'status', 'nurseEmployeeId', 'nurseName', 'createdByUid', 'createdAt', 'updatedAt'
         ])
-        && k.size() == 30
+        && k.hasOnly([
+          'hn', 'patientName', 'diagnosis', 'age', 'gender', 'admitDate', 'woundDiscoveredDate',
+          'woundOriginType', 'woundOriginDetail', 'woundType', 'anatomicalSite',
+          'widthCm', 'lengthCm', 'areaCm2', 'sizingDisplay', 'grading',
+          'bradenAdmissionScore', 'bradenScore', 'bradenRiskLevel', 'bradenDetails',
+          'pushScore', 'pushDetails', 'pushHistory', 'initialCare', 'healedDate',
+          'status', 'nurseEmployeeId', 'nurseName', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
         && data.hn is string && data.hn.size() >= 1 && data.hn.size() <= 64
         && data.patientName is string && data.patientName.size() <= 360
         && data.diagnosis is string && data.diagnosis.size() <= 900
         && data.age is int && data.age >= 0 && data.age <= 130
+        && (!('gender' in data) || (data.gender is string && data.gender.size() <= 10 && data.gender in ['male', 'female', '']))
         && data.admitDate is string && data.admitDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.woundDiscoveredDate is string && data.woundDiscoveredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.woundOriginType in ['home', 'care_center', 'hospital']

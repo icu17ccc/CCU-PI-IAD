@@ -32,6 +32,7 @@ export interface PushHistoryEntry {
 
 export type WoundOriginType = 'home' | 'care_center' | 'hospital';
 export type WoundStatus = 'active' | 'healed';
+export type PatientGender = 'male' | 'female' | '';
 
 export interface PatientWoundRecord {
   id: string;
@@ -39,6 +40,7 @@ export interface PatientWoundRecord {
   patientName: string;
   diagnosis: string;
   age: number;
+  gender?: PatientGender;
   admitDate: string;           // YYYY-MM-DD
   woundDiscoveredDate: string; // YYYY-MM-DD
   woundOriginType: WoundOriginType;

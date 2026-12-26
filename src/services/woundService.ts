@@ -178,6 +178,7 @@ export function sanitizeWoundPayload(input: PatientWoundInput): PatientWoundInpu
     patientName: sanitizeText(input.patientName, BLUEPRINT_LIMITS.patientNameBytesMax),
     diagnosis: sanitizeText(input.diagnosis, BLUEPRINT_LIMITS.diagnosisBytesMax),
     age: clampInt(input.age, 0, 130),
+    gender: input.gender === 'male' || input.gender === 'female' ? input.gender : '',
     admitDate,
     woundDiscoveredDate,
     woundOriginType:

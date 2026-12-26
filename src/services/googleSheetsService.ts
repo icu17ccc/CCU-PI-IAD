@@ -1,3 +1,4 @@
+import { GENDER_LABELS } from '../constants/clinicalData';
 import type { PatientWoundRecord } from '../types/clinical';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -32,6 +33,7 @@ export const REGISTRY_SHEET_HEADERS: string[] = [
   'HN',
   'ชื่อผู้ป่วย',
   'Diagnosis',
+  'เพศ',
   'อายุ',
   'วันที่ admit',
   'วันที่พบแผล',
@@ -62,6 +64,7 @@ export function buildSheetRows(records: PatientWoundRecord[]): (string | number)
     rec.hn,
     rec.patientName,
     rec.diagnosis,
+    GENDER_LABELS[rec.gender || ''],
     rec.age,
     rec.admitDate,
     rec.woundDiscoveredDate,

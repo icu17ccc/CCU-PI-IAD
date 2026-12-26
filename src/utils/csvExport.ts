@@ -1,3 +1,4 @@
+import { GENDER_LABELS } from '../constants/clinicalData';
 import { PatientWoundRecord } from '../types/clinical';
 
 function escapeCsvCell(value: string | number | undefined | null): string {
@@ -14,6 +15,7 @@ export function exportRegistryToCsv(records: PatientWoundRecord[], filenamePrefi
     'HN',
     'ชื่อผู้ป่วย',
     'Diagnosis',
+    'เพศ',
     'อายุ',
     'วันที่ admit',
     'วันที่พบแผล',
@@ -43,6 +45,7 @@ export function exportRegistryToCsv(records: PatientWoundRecord[], filenamePrefi
     rec.hn,
     rec.patientName,
     rec.diagnosis,
+    GENDER_LABELS[rec.gender || ''],
     rec.age,
     rec.admitDate,
     rec.woundDiscoveredDate,

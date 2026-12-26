@@ -3,6 +3,7 @@ import { Line } from 'react-chartjs-2';
 import { CheckCircle2, Edit3, Plus, Trash2, X } from 'lucide-react';
 import {
   calculatePushAreaScore,
+  GENDER_LABELS,
   PUSH_EXUDATE_OPTIONS,
   PUSH_TISSUE_OPTIONS,
 } from '../constants/clinicalData';
@@ -200,8 +201,9 @@ export const WoundDetailDrawer: React.FC<WoundDetailDrawerProps> = ({
               <div className="font-medium text-[#102A43] mt-0.5">{record.diagnosis}</div>
             </div>
             <div>
-              <div className="text-[#627D98]">อายุ / วันที่พบแผล</div>
+              <div className="text-[#627D98]">เพศ / อายุ / วันที่พบแผล</div>
               <div className="font-medium text-[#102A43] mt-0.5 tabular-nums">
+                {record.gender ? `${GENDER_LABELS[record.gender]} · ` : ''}
                 {record.age} ปี · {record.woundDiscoveredDate}
               </div>
             </div>

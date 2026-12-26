@@ -290,8 +290,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const map = new Map<string, number>();
     filteredStats.forEach((r) => {
       const sites = (r.anatomicalSite || '')
-        .split(',')
-        .map((s) => s.trim().split(' (')[0])
+        .split(/[,|]/)
+        .map((s) => s.trim().replace(/^(PI|IAD):\s*/i, '').split(' (')[0])
         .filter(Boolean);
       sites.forEach((siteName) => {
         map.set(siteName, (map.get(siteName) || 0) + 1);

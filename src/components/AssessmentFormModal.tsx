@@ -37,13 +37,15 @@ interface AssessmentFormModalProps {
   onSave: (payload: PatientWoundInput, editingId?: string) => Promise<void>;
 }
 
-const DEFAULT_BRADEN: BradenDetails = {
-  sensory: 3,
-  moisture: 3,
-  activity: 1,
-  mobility: 2,
-  nutrition: 2,
-  frictionShear: 2,
+type NullableBradenDetails = Record<keyof BradenDetails, number | null>;
+
+const EMPTY_BRADEN: NullableBradenDetails = {
+  sensory: null,
+  moisture: null,
+  activity: null,
+  mobility: null,
+  nutrition: null,
+  frictionShear: null,
 };
 
 function parseWoundTypesFromRecord(rawValue: string | undefined): string[] {
@@ -132,6 +134,83 @@ function serializeMultiSelection(selected: string[], otherText: string): string 
     .join(', ');
 }
 
+function parseSitesByType(
+  rawSite: string | undefined,
+  woundTypes: string[]
+): {
+  piSites: string[];
+  piOtherSiteText: string;
+  iadSites: string[];
+  iadOtherSiteText: string;
+} {
+  const raw = (rawSite || '').trim();
+  const hasPI = woundTypes.includes(WOUND_TYPE_PI);
+  const hasIAD = woundTypes.includes(WOUND_TYPE_IAD);
+
+  if (raw.includes('|') || /^(PI|IAD):/i.test(raw)) {
+    let piParsed = { selected: [] as string[], otherText: '' };
+    let iadParsed = { selected: [] as string[], otherText: '' };
+
+    raw.split('|').forEach((part) => {
+      const trimmed = part.trim();
+      if (/^PI:/i.test(trimmed)) {
+        piParsed = parseMultiSelection(trimmed.replace(/^PI:\s*/i, ''), ANATOMICAL_SITE_OPTIONS);
+      } else if (/^IAD:/i.test(trimmed)) {
+        iadParsed = parseMultiSelection(trimmed.replace(/^IAD:\s*/i, ''), ANATOMICAL_SITE_OPTIONS);
+      }
+    });
+
+    return {
+      piSites: piParsed.selected,
+      piOtherSiteText: piParsed.otherText,
+      iadSites: iadParsed.selected,
+      iadOtherSiteText: iadParsed.otherText,
+    };
+  }
+
+  const legacyParsed = parseMultiSelection(raw, ANATOMICAL_SITE_OPTIONS);
+  return {
+    piSites: hasPI ? legacyParsed.selected : [],
+    piOtherSiteText: hasPI ? legacyParsed.otherText : '',
+    iadSites: hasIAD ? legacyParsed.selected : [],
+    iadOtherSiteText: hasIAD ? legacyParsed.otherText : '',
+  };
+}
+
+function parseSizesByType(
+  rawSizing: string | undefined,
+  fallbackWidth: number,
+  fallbackLength: number,
+  woundTypes: string[]
+): {
+  piWidthCm: string;
+  piLengthCm: string;
+  iadWidthCm: string;
+  iadLengthCm: string;
+} {
+  const raw = (rawSizing || '').trim();
+  const hasPI = woundTypes.includes(WOUND_TYPE_PI);
+  const hasIAD = woundTypes.includes(WOUND_TYPE_IAD);
+
+  if (raw.includes('|') || /\b(PI|IAD):/i.test(raw)) {
+    const piMatch = raw.match(/\bPI:\s*([\d.]+)\s*x\s*([\d.]+)/i);
+    const iadMatch = raw.match(/\bIAD:\s*([\d.]+)\s*x\s*([\d.]+)/i);
+    return {
+      piWidthCm: piMatch ? piMatch[1] : hasPI ? String(fallbackWidth) : '',
+      piLengthCm: piMatch ? piMatch[2] : hasPI ? String(fallbackLength) : '',
+      iadWidthCm: iadMatch ? iadMatch[1] : hasIAD ? String(fallbackWidth) : '',
+      iadLengthCm: iadMatch ? iadMatch[2] : hasIAD ? String(fallbackLength) : '',
+    };
+  }
+
+  return {
+    piWidthCm: hasPI ? String(fallbackWidth) : '',
+    piLengthCm: hasPI ? String(fallbackLength) : '',
+    iadWidthCm: hasIAD ? String(fallbackWidth) : '',
+    iadLengthCm: hasIAD ? String(fallbackLength) : '',
+  };
+}
+
 function getAllChecklistEntries(items: CareChecklistItem[]): { id: string; text: string }[] {
   const flat: { id: string; text: string }[] = [];
   items.forEach((item) => {
@@ -188,18 +267,23 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   const [woundOriginType, setWoundOriginType] = useState<WoundOriginType>('hospital');
   const [woundOriginDetail, setWoundOriginDetail] = useState('');
   const [selectedWoundTypes, setSelectedWoundTypes] = useState<string[]>([]);
-  const [selectedSites, setSelectedSites] = useState<string[]>([]);
-  const [otherSiteText, setOtherSiteText] = useState('');
+  const [piSites, setPiSites] = useState<string[]>([]);
+  const [piOtherSiteText, setPiOtherSiteText] = useState('');
   const [piGrading, setPiGrading] = useState<string>('');
+  const [piWidthCm, setPiWidthCm] = useState<string>('');
+  const [piLengthCm, setPiLengthCm] = useState<string>('');
+
+  const [iadSites, setIadSites] = useState<string[]>([]);
+  const [iadOtherSiteText, setIadOtherSiteText] = useState('');
   const [iadGrading, setIadGrading] = useState<string>('');
-  const [widthCm, setWidthCm] = useState<string>('2.0');
-  const [lengthCm, setLengthCm] = useState<string>('2.5');
+  const [iadWidthCm, setIadWidthCm] = useState<string>('');
+  const [iadLengthCm, setIadLengthCm] = useState<string>('');
 
-  const [bradenDetails, setBradenDetails] = useState<BradenDetails>(DEFAULT_BRADEN);
-  const [bradenAdmissionScore, setBradenAdmissionScore] = useState<string>('12');
+  const [bradenDetails, setBradenDetails] = useState<NullableBradenDetails>(EMPTY_BRADEN);
+  const [bradenAdmissionScore, setBradenAdmissionScore] = useState<string>('');
 
-  const [exudateScore, setExudateScore] = useState<number>(1);
-  const [tissueScore, setTissueScore] = useState<number>(2);
+  const [exudateScore, setExudateScore] = useState<number | null>(null);
+  const [tissueScore, setTissueScore] = useState<number | null>(null);
   const [manualAreaScoreOverride, setManualAreaScoreOverride] = useState<number | null>(null);
 
   const [selectedPreventionIds, setSelectedPreventionIds] = useState<string[]>([]);
@@ -217,25 +301,39 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
     setError('');
     if (editingRecord) {
       const parsedTypes = parseWoundTypesFromRecord(editingRecord.woundType);
-      const parsedSites = parseMultiSelection(editingRecord.anatomicalSite, ANATOMICAL_SITE_OPTIONS);
+      const parsedSites = parseSitesByType(editingRecord.anatomicalSite, parsedTypes);
+      const parsedSizes = parseSizesByType(
+        editingRecord.sizingDisplay,
+        editingRecord.widthCm,
+        editingRecord.lengthCm,
+        parsedTypes
+      );
       const parsedGrades = parseGradingsFromRecord(editingRecord.grading, parsedTypes);
       const existingCareText = editingRecord.initialCare || '';
 
       setHn(editingRecord.hn);
       setPatientName(editingRecord.patientName);
       setDiagnosis(editingRecord.diagnosis);
-      setAge(editingRecord.age !== undefined && editingRecord.age !== null ? String(editingRecord.age) : '');
+      setAge(
+        editingRecord.age !== undefined && editingRecord.age !== null
+          ? String(editingRecord.age)
+          : ''
+      );
       setAdmitDate(editingRecord.admitDate);
       setWoundDiscoveredDate(editingRecord.woundDiscoveredDate);
       setWoundOriginType(editingRecord.woundOriginType);
       setWoundOriginDetail(editingRecord.woundOriginDetail || '');
       setSelectedWoundTypes(parsedTypes);
-      setSelectedSites(parsedSites.selected);
-      setOtherSiteText(parsedSites.otherText);
+      setPiSites(parsedSites.piSites);
+      setPiOtherSiteText(parsedSites.piOtherSiteText);
       setPiGrading(parsedGrades.piGrading);
+      setPiWidthCm(parsedSizes.piWidthCm);
+      setPiLengthCm(parsedSizes.piLengthCm);
+      setIadSites(parsedSites.iadSites);
+      setIadOtherSiteText(parsedSites.iadOtherSiteText);
       setIadGrading(parsedGrades.iadGrading);
-      setWidthCm(String(editingRecord.widthCm));
-      setLengthCm(String(editingRecord.lengthCm));
+      setIadWidthCm(parsedSizes.iadWidthCm);
+      setIadLengthCm(parsedSizes.iadLengthCm);
       setBradenDetails(editingRecord.bradenDetails);
       setBradenAdmissionScore(String(editingRecord.bradenAdmissionScore));
       setExudateScore(editingRecord.pushDetails.exudateScore);
@@ -265,16 +363,20 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       setWoundOriginType('hospital');
       setWoundOriginDetail('');
       setSelectedWoundTypes([]);
-      setSelectedSites([]);
-      setOtherSiteText('');
+      setPiSites([]);
+      setPiOtherSiteText('');
       setPiGrading('');
+      setPiWidthCm('');
+      setPiLengthCm('');
+      setIadSites([]);
+      setIadOtherSiteText('');
       setIadGrading('');
-      setWidthCm('2.0');
-      setLengthCm('2.5');
-      setBradenDetails(DEFAULT_BRADEN);
-      setBradenAdmissionScore('13');
-      setExudateScore(1);
-      setTissueScore(2);
+      setIadWidthCm('');
+      setIadLengthCm('');
+      setBradenDetails(EMPTY_BRADEN);
+      setBradenAdmissionScore('');
+      setExudateScore(null);
+      setTissueScore(null);
       setManualAreaScoreOverride(null);
       setSelectedPreventionIds([]);
       setSelectedManagementIds([]);
@@ -285,34 +387,81 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
     }
   }, [isOpen, editingRecord, session, todayIso]);
 
-  const numericWidth = useMemo(() => Math.max(0, parseFloat(widthCm) || 0), [widthCm]);
-  const numericLength = useMemo(() => Math.max(0, parseFloat(lengthCm) || 0), [lengthCm]);
-  const areaCm2 = useMemo(
-    () => Number((numericWidth * numericLength).toFixed(2)),
-    [numericWidth, numericLength]
-  );
-
-  const computedAreaScore = useMemo(() => calculatePushAreaScore(areaCm2), [areaCm2]);
-  const activeAreaScore = manualAreaScoreOverride !== null ? manualAreaScoreOverride : computedAreaScore;
-  const pushTotal = activeAreaScore + exudateScore + tissueScore;
-
-  const bradenTotal = useMemo(() => calculateBradenTotal(bradenDetails), [bradenDetails]);
-  const bradenRisk = useMemo(() => interpretBradenRisk(bradenTotal), [bradenTotal]);
-
   const hasPI = selectedWoundTypes.includes(WOUND_TYPE_PI);
   const hasIAD = selectedWoundTypes.includes(WOUND_TYPE_IAD);
-  const isStep2Unlocked = selectedWoundTypes.length > 0;
-  const isStep3Unlocked = isStep2Unlocked && selectedSites.length > 0;
-  const isGradingComplete =
-    isStep3Unlocked && (!hasPI || Boolean(piGrading)) && (!hasIAD || Boolean(iadGrading));
-  const isStep4Unlocked = isGradingComplete;
+
+  const hasPiSize = useMemo(() => {
+    const w = parseFloat(piWidthCm);
+    const l = parseFloat(piLengthCm);
+    return piWidthCm.trim() !== '' && piLengthCm.trim() !== '' && Number.isFinite(w) && Number.isFinite(l) && w >= 0 && l >= 0;
+  }, [piWidthCm, piLengthCm]);
+
+  const hasIadSize = useMemo(() => {
+    const w = parseFloat(iadWidthCm);
+    const l = parseFloat(iadLengthCm);
+    return iadWidthCm.trim() !== '' && iadLengthCm.trim() !== '' && Number.isFinite(w) && Number.isFinite(l) && w >= 0 && l >= 0;
+  }, [iadWidthCm, iadLengthCm]);
+
+  const piNumericWidth = useMemo(() => (hasPiSize ? Math.max(0, parseFloat(piWidthCm)) : 0), [hasPiSize, piWidthCm]);
+  const piNumericLength = useMemo(() => (hasPiSize ? Math.max(0, parseFloat(piLengthCm)) : 0), [hasPiSize, piLengthCm]);
+  const piAreaCm2 = useMemo(
+    () => (hasPiSize ? Number((piNumericWidth * piNumericLength).toFixed(2)) : 0),
+    [hasPiSize, piNumericWidth, piNumericLength]
+  );
+
+  const iadNumericWidth = useMemo(() => (hasIadSize ? Math.max(0, parseFloat(iadWidthCm)) : 0), [hasIadSize, iadWidthCm]);
+  const iadNumericLength = useMemo(() => (hasIadSize ? Math.max(0, parseFloat(iadLengthCm)) : 0), [hasIadSize, iadLengthCm]);
+  const iadAreaCm2 = useMemo(
+    () => (hasIadSize ? Number((iadNumericWidth * iadNumericLength).toFixed(2)) : 0),
+    [hasIadSize, iadNumericWidth, iadNumericLength]
+  );
+
+  const hasAnySizeInput = (hasPI && hasPiSize) || (hasIAD && hasIadSize);
+  const primaryDimensions = useMemo(() => {
+    if (hasPI && hasPiSize && hasIAD && hasIadSize) {
+      return piAreaCm2 >= iadAreaCm2
+        ? { widthCm: piNumericWidth, lengthCm: piNumericLength, areaCm2: piAreaCm2 }
+        : { widthCm: iadNumericWidth, lengthCm: iadNumericLength, areaCm2: iadAreaCm2 };
+    }
+    if (hasPI && hasPiSize) {
+      return { widthCm: piNumericWidth, lengthCm: piNumericLength, areaCm2: piAreaCm2 };
+    }
+    if (hasIAD && hasIadSize) {
+      return { widthCm: iadNumericWidth, lengthCm: iadNumericLength, areaCm2: iadAreaCm2 };
+    }
+    return { widthCm: 0, lengthCm: 0, areaCm2: 0 };
+  }, [hasPI, hasPiSize, hasIAD, hasIadSize, piAreaCm2, iadAreaCm2, piNumericWidth, piNumericLength, iadNumericWidth, iadNumericLength]);
+
+  const computedAreaScore = useMemo(
+    () => (hasAnySizeInput ? calculatePushAreaScore(primaryDimensions.areaCm2) : null),
+    [hasAnySizeInput, primaryDimensions.areaCm2]
+  );
+  const activeAreaScore =
+    manualAreaScoreOverride !== null ? manualAreaScoreOverride : computedAreaScore;
+  const isPushComplete =
+    activeAreaScore !== null && exudateScore !== null && tissueScore !== null;
+  const pushTotal = isPushComplete ? activeAreaScore + exudateScore + tissueScore : null;
+
+  const bradenAnsweredCount = useMemo(
+    () => BRADEN_CRITERIA.filter((c) => bradenDetails[c.key] !== null).length,
+    [bradenDetails]
+  );
+  const isBradenComplete = bradenAnsweredCount === BRADEN_CRITERIA.length;
+  const bradenTotal = useMemo(
+    () => (isBradenComplete ? calculateBradenTotal(bradenDetails as BradenDetails) : null),
+    [isBradenComplete, bradenDetails]
+  );
+  const bradenRisk = useMemo(
+    () => (bradenTotal !== null ? interpretBradenRisk(bradenTotal) : null),
+    [bradenTotal]
+  );
 
   const combinedGrading = useMemo(() => {
-    if (hasPI && hasIAD) {
+    if (hasPI && hasIAD && piGrading && iadGrading) {
       return `PI: ${piGrading}, IAD: ${iadGrading}`;
     }
-    if (hasPI) return piGrading;
-    if (hasIAD) return iadGrading;
+    if (hasPI && piGrading) return piGrading;
+    if (hasIAD && iadGrading) return iadGrading;
     return '';
   }, [hasPI, hasIAD, piGrading, iadGrading]);
 
@@ -320,14 +469,34 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
     setSelectedWoundTypes((prev) => {
       const exists = prev.includes(opt);
       const next = exists ? prev.filter((item) => item !== opt) : [...prev, opt];
-      if (exists && opt === WOUND_TYPE_PI) setPiGrading('');
-      if (exists && opt === WOUND_TYPE_IAD) setIadGrading('');
+      if (exists && opt === WOUND_TYPE_PI) {
+        setPiSites([]);
+        setPiOtherSiteText('');
+        setPiGrading('');
+        setPiWidthCm('');
+        setPiLengthCm('');
+        setManualAreaScoreOverride(null);
+      }
+      if (exists && opt === WOUND_TYPE_IAD) {
+        setIadSites([]);
+        setIadOtherSiteText('');
+        setIadGrading('');
+        setIadWidthCm('');
+        setIadLengthCm('');
+        setManualAreaScoreOverride(null);
+      }
       return next;
     });
   };
 
-  const toggleSite = (site: string) => {
-    setSelectedSites((prev) =>
+  const togglePiSite = (site: string) => {
+    setPiSites((prev) =>
+      prev.includes(site) ? prev.filter((item) => item !== site) : [...prev, site]
+    );
+  };
+
+  const toggleIadSite = (site: string) => {
+    setIadSites((prev) =>
       prev.includes(site) ? prev.filter((item) => item !== site) : [...prev, site]
     );
   };
@@ -369,25 +538,64 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       return;
     }
     if (selectedWoundTypes.length === 0) {
-      setError('กรุณาเลือกชนิดของแผลอย่างน้อย 1 ตัวเลือก (ขั้นที่ 1)');
+      setError('กรุณาเลือกชนิดของแผลอย่างน้อย 1 ตัวเลือก');
       return;
     }
-    if (selectedSites.length === 0) {
-      setError('กรุณาเลือกตำแหน่งแผลอย่างน้อย 1 ตำแหน่ง (ขั้นที่ 2)');
+
+    if (hasPI) {
+      if (piSites.length === 0) {
+        setError('กรุณาเลือกตำแหน่งแผลสำหรับ Pressure injury (PI) อย่างน้อย 1 ตำแหน่ง');
+        return;
+      }
+      if (piSites.includes('อื่นๆ') && !piOtherSiteText.trim()) {
+        setError('กรุณาระบุรายละเอียดตำแหน่งแผลอื่นๆ ของ Pressure injury (PI)');
+        return;
+      }
+      if (!piGrading) {
+        setError('กรุณาเลือกระดับ Grading / Stage สำหรับ Pressure injury (PI)');
+        return;
+      }
+      if (!hasPiSize || piNumericWidth > 200 || piNumericLength > 200) {
+        setError('กรุณากรอกขนาดแผล (กว้าง × ยาว) ของ Pressure injury (PI) ให้ถูกต้อง (0-200 cm.)');
+        return;
+      }
+    }
+
+    if (hasIAD) {
+      if (iadSites.length === 0) {
+        setError('กรุณาเลือกตำแหน่งแผลสำหรับ Incontinence-Associated Dermatitis (IAD) อย่างน้อย 1 ตำแหน่ง');
+        return;
+      }
+      if (iadSites.includes('อื่นๆ') && !iadOtherSiteText.trim()) {
+        setError('กรุณาระบุรายละเอียดตำแหน่งแผลอื่นๆ ของ IAD');
+        return;
+      }
+      if (!iadGrading) {
+        setError('กรุณาเลือกระดับ Category สำหรับ Incontinence-Associated Dermatitis (IAD)');
+        return;
+      }
+      if (!hasIadSize || iadNumericWidth > 200 || iadNumericLength > 200) {
+        setError('กรุณากรอกขนาดแผล (กว้าง × ยาว) ของ IAD ให้ถูกต้อง (0-200 cm.)');
+        return;
+      }
+    }
+
+    if (!isBradenComplete || bradenTotal === null || !bradenRisk) {
+      setError(`กรุณาเลือกประเมิน Braden Scale ให้ครบทั้ง 6 ข้อ (เลือกแล้ว ${bradenAnsweredCount}/6 ข้อ)`);
       return;
     }
-    if (selectedSites.includes('อื่นๆ') && !otherSiteText.trim()) {
-      setError('กรุณาระบุรายละเอียดตำแหน่งแผล (อื่นๆ)');
+
+    if (
+      !isPushComplete ||
+      activeAreaScore === null ||
+      exudateScore === null ||
+      tissueScore === null ||
+      pushTotal === null
+    ) {
+      setError('กรุณาเลือกประเมิน PUSH Tool 3.0 ให้ครบทั้ง 3 หัวข้อ (ขนาดพื้นที่, สารคัดหลั่ง, ลักษณะพื้นแผล)');
       return;
     }
-    if (hasPI && !piGrading) {
-      setError('กรุณาเลือกระดับ Grading / Stage สำหรับ Pressure injury (PI)');
-      return;
-    }
-    if (hasIAD && !iadGrading) {
-      setError('กรุณาเลือกระดับ Category สำหรับ Incontinence-Associated Dermatitis (IAD)');
-      return;
-    }
+
     if (!initialCare.trim()) {
       setError('กรุณาเลือกหรือกรอกแนวทางการดูแล/การจัดการแผลเบื้องต้น');
       return;
@@ -397,20 +605,41 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       return;
     }
 
-    const admissionScoreNum = Math.min(23, Math.max(6, parseInt(bradenAdmissionScore, 10) || bradenTotal));
-    const sizingDisplay = `${numericWidth} x ${numericLength} cm (${areaCm2} cm²)`;
+    const admissionScoreNum = Math.min(
+      23,
+      Math.max(6, parseInt(bradenAdmissionScore, 10) || bradenTotal)
+    );
+    const piSiteSerialized = serializeMultiSelection(piSites, piOtherSiteText);
+    const iadSiteSerialized = serializeMultiSelection(iadSites, iadOtherSiteText);
+
+    const serializedSite =
+      hasPI && hasIAD
+        ? `PI: ${piSiteSerialized} | IAD: ${iadSiteSerialized}`
+        : hasPI
+        ? piSiteSerialized
+        : iadSiteSerialized;
+
+    const sizingDisplayRaw =
+      hasPI && hasIAD
+        ? `PI: ${piNumericWidth}x${piNumericLength} (${piAreaCm2} cm²) | IAD: ${iadNumericWidth}x${iadNumericLength} (${iadAreaCm2} cm²)`
+        : hasPI
+        ? `${piNumericWidth} x ${piNumericLength} cm (${piAreaCm2} cm²)`
+        : `${iadNumericWidth} x ${iadNumericLength} cm (${iadAreaCm2} cm²)`;
+    const sizingDisplay = sizingDisplayRaw.slice(0, BLUEPRINT_LIMITS.sizingDisplayMax);
+
     const status = healedDate ? 'healed' : 'active';
     const serializedWoundType = selectedWoundTypes.join(', ');
-    const serializedSite = serializeMultiSelection(selectedSites, otherSiteText);
     const originDetailClean = (
       woundOriginDetail.trim() || WOUND_ORIGIN_LABELS[woundOriginType]
     ).slice(0, BLUEPRINT_LIMITS.woundOriginDetailMax);
 
+    const finalBradenDetails = bradenDetails as BradenDetails;
+
     const newEntry = {
       date: woundDiscoveredDate,
-      widthCm: numericWidth,
-      lengthCm: numericLength,
-      areaCm2,
+      widthCm: primaryDimensions.widthCm,
+      lengthCm: primaryDimensions.lengthCm,
+      areaCm2: primaryDimensions.areaCm2,
       lengthWidthScore: activeAreaScore,
       exudateScore,
       tissueScore,
@@ -434,21 +663,21 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       woundOriginDetail: originDetailClean,
       woundType: serializedWoundType.slice(0, BLUEPRINT_LIMITS.woundTypeMax),
       anatomicalSite: serializedSite.slice(0, BLUEPRINT_LIMITS.anatomicalSiteMax),
-      widthCm: numericWidth,
-      lengthCm: numericLength,
-      areaCm2,
+      widthCm: primaryDimensions.widthCm,
+      lengthCm: primaryDimensions.lengthCm,
+      areaCm2: primaryDimensions.areaCm2,
       sizingDisplay,
       grading: combinedGrading,
       bradenAdmissionScore: admissionScoreNum,
       bradenScore: bradenTotal,
       bradenRiskLevel: bradenRisk.label,
-      bradenDetails,
+      bradenDetails: finalBradenDetails,
       pushScore: pushTotal,
       pushDetails: {
         lengthWidthScore: activeAreaScore,
         exudateScore,
         tissueScore,
-        areaCm2,
+        areaCm2: primaryDimensions.areaCm2,
       },
       pushHistory: pushHistory.length > 0 ? pushHistory : [newEntry],
       initialCare: initialCare.trim().slice(0, BLUEPRINT_LIMITS.initialCareMax),
@@ -491,19 +720,27 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 <div className="text-[#627D98]">Braden ล่าสุด</div>
                 <div
                   className={`font-mono font-bold text-sm ${
-                    bradenRisk.tier === 'very-high' || bradenRisk.tier === 'high'
+                    !bradenRisk
+                      ? 'text-[#627D98]'
+                      : bradenRisk.tier === 'very-high' || bradenRisk.tier === 'high'
                       ? 'text-[#B91C1C]'
                       : bradenRisk.tier === 'moderate'
                       ? 'text-[#B45309]'
                       : 'text-[#15803D]'
                   }`}
                 >
-                  {bradenTotal}/23
+                  {bradenTotal !== null ? `${bradenTotal}/23` : '-/23'}
                 </div>
               </div>
               <div>
                 <div className="text-[#627D98]">PUSH 3.0</div>
-                <div className="font-mono font-bold text-sm text-[#0E5A6D]">{pushTotal}/17</div>
+                <div
+                  className={`font-mono font-bold text-sm ${
+                    pushTotal !== null ? 'text-[#0E5A6D]' : 'text-[#627D98]'
+                  }`}
+                >
+                  {pushTotal !== null ? `${pushTotal}/17` : '-/17'}
+                </div>
               </div>
             </div>
             <button
@@ -658,11 +895,11 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              {/* Step 1: Wound Type */}
+              {/* Part 1: Choose Wound Type(s) */}
               <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-[#DCE4EC] bg-[#F8FAFC]/60 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="block text-xs font-semibold text-[#0F2942]">
-                    ขั้นที่ 1 · ชนิดของแผล (เลือกได้หลายตัวเลือก){' '}
+                    ส่วนที่ 1 · ชนิดของแผล (เลือกได้หลายตัวเลือก){' '}
                     <span className="text-[#B91C1C]">*</span>
                   </label>
                   <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
@@ -699,150 +936,330 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 </div>
               </div>
 
-              {/* Step 2: Anatomical Site */}
-              <div
-                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-2.5 transition-colors ${
-                  isStep2Unlocked
-                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
-                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
-                }`}
-              >
+              {/* Part 2: Separated PI and IAD Wound Site / Grading / Sizing Panels */}
+              <div className="sm:col-span-2 lg:col-span-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-[#0F2942]">
-                    ขั้นที่ 2 · ตำแหน่งแผล (เลือกได้หลายตัวเลือก){' '}
+                  <div className="text-xs font-semibold text-[#0F2942]">
+                    ส่วนที่ 2 · ตำแหน่งแผล ระดับ (Stage/Category) และขนาดแผลแยกตามชนิด{' '}
                     <span className="text-[#B91C1C]">*</span>
-                  </label>
-                  <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
-                    {isStep2Unlocked ? `เลือกแล้ว ${selectedSites.length} ตำแหน่ง` : 'รอเลือกชนิดแผล'}
+                  </div>
+                  <span className="text-[11px] font-mono text-[#627D98]">
+                    {selectedWoundTypes.length === 0
+                      ? 'รอเลือกชนิดแผล'
+                      : `แสดง ${selectedWoundTypes.length} ส่วน`}
                   </span>
                 </div>
-                {!isStep2Unlocked ? (
-                  <p className="text-xs text-[#627D98] py-2">
-                    กรุณาเลือกชนิดของแผลในขั้นที่ 1 ก่อน เพื่อแสดงตัวเลือกตำแหน่งแผล
-                  </p>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                      {ANATOMICAL_SITE_OPTIONS.map((site) => {
-                        const checked = selectedSites.includes(site);
-                        return (
-                          <button
-                            key={site}
-                            type="button"
-                            onClick={() => toggleSite(site)}
-                            className={`px-2.5 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-1.5 ${
-                              checked
-                                ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
-                                : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
-                            }`}
-                          >
-                            <span className="truncate">{site}</span>
-                            <span
-                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                                checked
-                                  ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
-                                  : 'border-[#CBD5E1] bg-white'
-                              }`}
-                            >
-                              {checked && <Check className="w-3 h-3" />}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selectedSites.includes('อื่นๆ') && (
-                      <div className="pt-1">
-                        <input
-                          type="text"
-                          required
-                          value={otherSiteText}
-                          onChange={(e) => setOtherSiteText(e.target.value)}
-                          placeholder="โปรดระบุตำแหน่งแผลอื่นๆ..."
-                          maxLength={120}
-                          className="w-full px-3 py-2 text-sm border border-[#0E5A6D] bg-[#F8FCFD] rounded-lg"
-                        />
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
 
-              {/* Step 3: Grading / Stage */}
-              <div
-                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-3 transition-colors ${
-                  isStep3Unlocked
-                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
-                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-[#0F2942]">
-                    ขั้นที่ 3 · ระดับ / Grading / Stage ของแผล{' '}
-                    <span className="text-[#B91C1C]">*</span>
-                  </label>
-                  <span className="text-[11px] font-mono text-[#0E5A6D]">
-                    {combinedGrading || (isStep3Unlocked ? 'กรุณาเลือกระดับแผล' : 'รอเลือกตำแหน่งแผล')}
-                  </span>
-                </div>
-                {!isStep3Unlocked ? (
-                  <p className="text-xs text-[#627D98] py-2">
-                    กรุณาเลือกตำแหน่งแผลในขั้นที่ 2 ก่อน เพื่อระบุระดับความรุนแรงของแผล
-                  </p>
+                {selectedWoundTypes.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40 p-5 text-center">
+                    <p className="text-xs text-[#627D98]">
+                      กรุณาเลือกชนิดของแผลในส่วนที่ 1 ก่อน เพื่อแสดงฟอร์มตำแหน่งแผล ระดับ และขนาดแผลแยกสำหรับ PI และ IAD
+                    </p>
+                  </div>
                 ) : (
                   <div
                     className={`grid grid-cols-1 gap-4 ${hasPI && hasIAD ? 'lg:grid-cols-2' : ''}`}
                   >
                     {hasPI && (
-                      <div className="space-y-2">
-                        <div className="text-xs font-semibold text-[#0B4858]">
-                          Pressure injury (PI) — Grading / Stage
+                      <div className="rounded-xl border border-[#B8D7DF] bg-[#F8FCFD] p-4 space-y-4">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#DCE4EC] pb-2">
+                          <div>
+                            <h4 className="text-xs font-bold text-[#0B4858]">
+                              Pressure injury (PI)
+                            </h4>
+                            <p className="text-[11px] text-[#627D98]">
+                              ระบุตำแหน่ง ระดับ Stage และขนาดแผลกดทับ
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-mono font-semibold text-[#0E5A6D] bg-[#EBF5F7] px-2 py-0.5 rounded">
+                            {piGrading || 'ยังไม่เลือกระดับ'}
+                          </span>
                         </div>
-                        <div className="space-y-1.5">
-                          {PI_GRADING_OPTIONS.map((opt) => {
-                            const selected = piGrading === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() => setPiGrading(opt.value)}
-                                className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
-                                  selected
-                                    ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
-                                    : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
-                                }`}
-                              >
-                                <span className="leading-snug">{opt.label}</span>
-                                {selected && <Check className="w-4 h-4 text-[#0E5A6D] shrink-0" />}
-                              </button>
-                            );
-                          })}
+
+                        {/* PI Anatomical Site */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-[#0F2942]">
+                              1. ตำแหน่งแผล PI (เลือกได้หลายตัวเลือก){' '}
+                              <span className="text-[#B91C1C]">*</span>
+                            </label>
+                            <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
+                              เลือกแล้ว {piSites.length} ตำแหน่ง
+                            </span>
+                          </div>
+                          <div
+                            className={`grid grid-cols-2 gap-1.5 ${
+                              hasIAD ? 'sm:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-4'
+                            }`}
+                          >
+                            {ANATOMICAL_SITE_OPTIONS.map((site) => {
+                              const checked = piSites.includes(site);
+                              return (
+                                <button
+                                  key={`pi-${site}`}
+                                  type="button"
+                                  onClick={() => togglePiSite(site)}
+                                  className={`px-2.5 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-1.5 ${
+                                    checked
+                                      ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
+                                      : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                  }`}
+                                >
+                                  <span className="truncate">{site}</span>
+                                  <span
+                                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                      checked
+                                        ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
+                                        : 'border-[#CBD5E1] bg-white'
+                                    }`}
+                                  >
+                                    {checked && <Check className="w-3 h-3" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {piSites.includes('อื่นๆ') && (
+                            <input
+                              type="text"
+                              value={piOtherSiteText}
+                              onChange={(e) => setPiOtherSiteText(e.target.value)}
+                              placeholder="โปรดระบุตำแหน่งแผล PI อื่นๆ..."
+                              maxLength={120}
+                              className="w-full px-3 py-2 text-sm border border-[#0E5A6D] bg-white rounded-lg"
+                            />
+                          )}
+                        </div>
+
+                        {/* PI Grading */}
+                        <div className="space-y-2">
+                          <label className="block text-xs font-semibold text-[#0F2942]">
+                            2. Grading / Stage (PI) <span className="text-[#B91C1C]">*</span>
+                          </label>
+                          <div className="space-y-1.5">
+                            {PI_GRADING_OPTIONS.map((opt) => {
+                              const selected = piGrading === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => setPiGrading(opt.value)}
+                                  className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+                                    selected
+                                      ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
+                                      : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                  }`}
+                                >
+                                  <span className="leading-snug">{opt.label}</span>
+                                  {selected && (
+                                    <Check className="w-4 h-4 text-[#0E5A6D] shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* PI Sizing */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-[#0F2942]">
+                              3. ขนาดแผล PI (Sizing) <span className="text-[#B91C1C]">*</span>
+                            </label>
+                            <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
+                              {hasPiSize ? `พื้นที่ ${piAreaCm2} cm²` : 'ยังไม่ระบุขนาด'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] text-[#486581] mb-1">
+                                กว้าง (cm.)
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min={0}
+                                max={200}
+                                placeholder="เช่น 2.0"
+                                value={piWidthCm}
+                                onChange={(e) => {
+                                  setPiWidthCm(e.target.value);
+                                  setManualAreaScoreOverride(null);
+                                }}
+                                className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#486581] mb-1">
+                                ยาว (cm.)
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min={0}
+                                max={200}
+                                placeholder="เช่น 2.5"
+                                value={piLengthCm}
+                                onChange={(e) => {
+                                  setPiLengthCm(e.target.value);
+                                  setManualAreaScoreOverride(null);
+                                }}
+                                className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     )}
+
                     {hasIAD && (
-                      <div className="space-y-2">
-                        <div className="text-xs font-semibold text-[#0B4858]">
-                          Incontinence-Associated Dermatitis (IAD) — Category
+                      <div className="rounded-xl border border-[#C6E0D6] bg-[#F7FCFA] p-4 space-y-4">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#DCE4EC] pb-2">
+                          <div>
+                            <h4 className="text-xs font-bold text-[#1B5E4A]">
+                              Incontinence-Associated Dermatitis (IAD)
+                            </h4>
+                            <p className="text-[11px] text-[#627D98]">
+                              ระบุตำแหน่ง ระดับ Category และขนาดรอยแผล IAD
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-mono font-semibold text-[#1B5E4A] bg-[#E8F6F0] px-2 py-0.5 rounded">
+                            {iadGrading || 'ยังไม่เลือกระดับ'}
+                          </span>
                         </div>
-                        <div className="space-y-1.5">
-                          {IAD_GRADING_OPTIONS.map((opt) => {
-                            const selected = iadGrading === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() => setIadGrading(opt.value)}
-                                className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
-                                  selected
-                                    ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
-                                    : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
-                                }`}
-                              >
-                                <span className="leading-snug">{opt.label}</span>
-                                {selected && <Check className="w-4 h-4 text-[#0E5A6D] shrink-0" />}
-                              </button>
-                            );
-                          })}
+
+                        {/* IAD Anatomical Site */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-[#0F2942]">
+                              1. ตำแหน่งแผล IAD (เลือกได้หลายตัวเลือก){' '}
+                              <span className="text-[#B91C1C]">*</span>
+                            </label>
+                            <span className="text-[11px] font-mono text-[#1B5E4A] tabular-nums">
+                              เลือกแล้ว {iadSites.length} ตำแหน่ง
+                            </span>
+                          </div>
+                          <div
+                            className={`grid grid-cols-2 gap-1.5 ${
+                              hasPI ? 'sm:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-4'
+                            }`}
+                          >
+                            {ANATOMICAL_SITE_OPTIONS.map((site) => {
+                              const checked = iadSites.includes(site);
+                              return (
+                                <button
+                                  key={`iad-${site}`}
+                                  type="button"
+                                  onClick={() => toggleIadSite(site)}
+                                  className={`px-2.5 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-1.5 ${
+                                    checked
+                                      ? 'bg-[#E8F6F0] border-[#1B5E4A] text-[#144738] font-semibold'
+                                      : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                  }`}
+                                >
+                                  <span className="truncate">{site}</span>
+                                  <span
+                                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                      checked
+                                        ? 'bg-[#1B5E4A] border-[#1B5E4A] text-white'
+                                        : 'border-[#CBD5E1] bg-white'
+                                    }`}
+                                  >
+                                    {checked && <Check className="w-3 h-3" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {iadSites.includes('อื่นๆ') && (
+                            <input
+                              type="text"
+                              value={iadOtherSiteText}
+                              onChange={(e) => setIadOtherSiteText(e.target.value)}
+                              placeholder="โปรดระบุตำแหน่งแผล IAD อื่นๆ..."
+                              maxLength={120}
+                              className="w-full px-3 py-2 text-sm border border-[#1B5E4A] bg-white rounded-lg"
+                            />
+                          )}
+                        </div>
+
+                        {/* IAD Grading */}
+                        <div className="space-y-2">
+                          <label className="block text-xs font-semibold text-[#0F2942]">
+                            2. Category (IAD) <span className="text-[#B91C1C]">*</span>
+                          </label>
+                          <div className="space-y-1.5">
+                            {IAD_GRADING_OPTIONS.map((opt) => {
+                              const selected = iadGrading === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => setIadGrading(opt.value)}
+                                  className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+                                    selected
+                                      ? 'bg-[#E8F6F0] border-[#1B5E4A] text-[#144738] font-semibold'
+                                      : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                  }`}
+                                >
+                                  <span className="leading-snug">{opt.label}</span>
+                                  {selected && (
+                                    <Check className="w-4 h-4 text-[#1B5E4A] shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* IAD Sizing */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-[#0F2942]">
+                              3. ขนาดแผล IAD (Sizing) <span className="text-[#B91C1C]">*</span>
+                            </label>
+                            <span className="text-[11px] font-mono text-[#1B5E4A] tabular-nums">
+                              {hasIadSize ? `พื้นที่ ${iadAreaCm2} cm²` : 'ยังไม่ระบุขนาด'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] text-[#486581] mb-1">
+                                กว้าง (cm.)
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min={0}
+                                max={200}
+                                placeholder="เช่น 3.0"
+                                value={iadWidthCm}
+                                onChange={(e) => {
+                                  setIadWidthCm(e.target.value);
+                                  setManualAreaScoreOverride(null);
+                                }}
+                                className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#486581] mb-1">
+                                ยาว (cm.)
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min={0}
+                                max={200}
+                                placeholder="เช่น 4.0"
+                                value={iadLengthCm}
+                                onChange={(e) => {
+                                  setIadLengthCm(e.target.value);
+                                  setManualAreaScoreOverride(null);
+                                }}
+                                className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -850,80 +1267,17 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 )}
               </div>
 
-              {/* Step 4: Sizing & Healed Date */}
-              <div
-                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-3 transition-colors ${
-                  isStep4Unlocked
-                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
-                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-[#0F2942]">
-                    ขั้นที่ 4 · ขนาดแผล (Sizing) และวันที่แผลหาย{' '}
-                    <span className="text-[#B91C1C]">*</span>
-                  </label>
-                  <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
-                    {isStep4Unlocked
-                      ? `พื้นที่แผล ${areaCm2} cm²`
-                      : 'รอเลือกระดับแผล'}
-                  </span>
-                </div>
-                {!isStep4Unlocked ? (
-                  <p className="text-xs text-[#627D98] py-2">
-                    กรุณาเลือกระดับของแผลในขั้นที่ 3 ก่อน เพื่อกรอกขนาดแผล (กว้าง × ยาว)
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-[#334E68] mb-1">
-                        Sizing กว้าง (cm.) <span className="text-[#B91C1C]">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={0}
-                        max={200}
-                        required
-                        value={widthCm}
-                        onChange={(e) => {
-                          setWidthCm(e.target.value);
-                          setManualAreaScoreOverride(null);
-                        }}
-                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#334E68] mb-1">
-                        Sizing ยาว (cm.) <span className="text-[#B91C1C]">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={0}
-                        max={200}
-                        required
-                        value={lengthCm}
-                        onChange={(e) => {
-                          setLengthCm(e.target.value);
-                          setManualAreaScoreOverride(null);
-                        }}
-                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#334E68] mb-1">
-                        วันที่แผลหาย (ถ้าหายแล้ว)
-                      </label>
-                      <input
-                        type="date"
-                        value={healedDate}
-                        onChange={(e) => setHealedDate(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
-                      />
-                    </div>
-                  </div>
-                )}
+              {/* Healed Date */}
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label className="block text-xs font-medium text-[#334E68] mb-1">
+                  วันที่แผลหาย (ถ้าหายแล้ว)
+                </label>
+                <input
+                  type="date"
+                  value={healedDate}
+                  onChange={(e) => setHealedDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                />
               </div>
             </div>
           </section>
@@ -949,6 +1303,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                       type="number"
                       min={6}
                       max={23}
+                      placeholder="6-23"
                       value={bradenAdmissionScore}
                       onChange={(e) => setBradenAdmissionScore(e.target.value)}
                       className="w-20 px-2.5 py-1 text-sm font-mono border border-[#CBD5E1] rounded-md"
@@ -956,28 +1311,41 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setBradenAdmissionScore(String(bradenTotal))}
-                    className="px-2.5 py-1.5 text-[11px] font-medium text-[#0E5A6D] bg-[#EBF5F7] rounded-md hover:bg-[#D9EEF2] transition-colors"
+                    disabled={bradenTotal === null}
+                    onClick={() => {
+                      if (bradenTotal !== null) {
+                        setBradenAdmissionScore(String(bradenTotal));
+                      }
+                    }}
+                    className="px-2.5 py-1.5 text-[11px] font-medium text-[#0E5A6D] bg-[#EBF5F7] rounded-md hover:bg-[#D9EEF2] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     ใช้ค่าวันนี้
                   </button>
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] text-[#627D98]">คะแนนรวมวันที่พบแผล</div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl font-bold font-mono tabular-nums text-[#0F2942]">
-                      {bradenTotal} / 23
+                  <div className="flex items-center justify-end gap-2">
+                    <span
+                      className={`text-xl font-bold font-mono tabular-nums ${
+                        bradenTotal !== null ? 'text-[#0F2942]' : 'text-[#627D98]'
+                      }`}
+                    >
+                      {bradenTotal !== null ? `${bradenTotal} / 23` : '- / 23'}
                     </span>
                     <span
                       className={`text-xs font-semibold ${
-                        bradenRisk.tier === 'very-high' || bradenRisk.tier === 'high'
+                        !bradenRisk
+                          ? 'text-[#627D98]'
+                          : bradenRisk.tier === 'very-high' || bradenRisk.tier === 'high'
                           ? 'text-[#B91C1C]'
                           : bradenRisk.tier === 'moderate'
                           ? 'text-[#B45309]'
                           : 'text-[#15803D]'
                       }`}
                     >
-                      {bradenRisk.label}
+                      {bradenRisk
+                        ? bradenRisk.label
+                        : `เลือกแล้ว ${bradenAnsweredCount}/6 ข้อ`}
                     </span>
                   </div>
                 </div>
@@ -997,8 +1365,14 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                         {criterion.subtitle}
                       </span>
                     </div>
-                    <span className="text-xs font-mono font-semibold text-[#0E5A6D] tabular-nums">
-                      เลือก: {bradenDetails[criterion.key]} คะแนน
+                    <span
+                      className={`text-xs font-mono font-semibold tabular-nums ${
+                        bradenDetails[criterion.key] !== null ? 'text-[#0E5A6D]' : 'text-[#B45309]'
+                      }`}
+                    >
+                      {bradenDetails[criterion.key] !== null
+                        ? `เลือก: ${bradenDetails[criterion.key]} คะแนน`
+                        : 'ยังไม่เลือก'}
                     </span>
                   </div>
                   <div
@@ -1052,13 +1426,19 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                   03. แบบประเมินการหายของแผลกดทับ (PUSH Tool version 3.0)
                 </h3>
                 <p className="text-xs text-[#627D98]">
-                  คำนวณพื้นที่แผลอัตโนมัติจากขนาด กว้าง × ยาว ({areaCm2} cm²) และเลือกสารคัดหลั่ง/ลักษณะพื้นแผล
+                  {hasAnySizeInput
+                    ? `คำนวณพื้นที่แผลอัตโนมัติจากขนาด กว้าง × ยาว (${primaryDimensions.areaCm2} cm²) และเลือกสารคัดหลั่ง/ลักษณะพื้นแผล`
+                    : 'กรอกขนาดแผลด้านบนหรือคลิกเลือกช่วงพื้นที่แผล และเลือกสารคัดหลั่ง/ลักษณะพื้นแผล'}
                 </p>
               </div>
               <div className="text-right">
                 <div className="text-[11px] text-[#627D98]">คะแนนรวม PUSH Tool 3.0 (0-17)</div>
-                <div className="text-xl font-bold font-mono tabular-nums text-[#0E5A6D]">
-                  {pushTotal} / 17 คะแนน
+                <div
+                  className={`text-xl font-bold font-mono tabular-nums ${
+                    pushTotal !== null ? 'text-[#0E5A6D]' : 'text-[#627D98]'
+                  }`}
+                >
+                  {pushTotal !== null ? `${pushTotal} / 17 คะแนน` : '- / 17 คะแนน'}
                 </div>
               </div>
             </div>
@@ -1066,11 +1446,19 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* 1. Length x Width */}
               <div className="border border-[#DCE4EC] rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#0F2942]">1. ขนาดพื้นที่แผล (cm²)</span>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono text-[#0E5A6D] font-semibold">
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs font-mono font-semibold ${
+                      activeAreaScore !== null ? 'text-[#0E5A6D]' : 'text-[#B45309]'
+                    }`}
+                  >
                     <Calculator className="w-3.5 h-3.5" />
-                    {areaCm2} cm² = {activeAreaScore} คะแนน
+                    {activeAreaScore !== null
+                      ? hasAnySizeInput
+                        ? `${primaryDimensions.areaCm2} cm² = ${activeAreaScore} คะแนน`
+                        : `${activeAreaScore} คะแนน`
+                      : 'ยังไม่เลือก'}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1098,8 +1486,12 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               <div className="border border-[#DCE4EC] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#0F2942]">2. ปริมาณสารคัดหลั่ง</span>
-                  <span className="text-xs font-mono font-semibold text-[#0E5A6D]">
-                    {exudateScore} คะแนน
+                  <span
+                    className={`text-xs font-mono font-semibold ${
+                      exudateScore !== null ? 'text-[#0E5A6D]' : 'text-[#B45309]'
+                    }`}
+                  >
+                    {exudateScore !== null ? `${exudateScore} คะแนน` : 'ยังไม่เลือก'}
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -1124,8 +1516,12 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               <div className="border border-[#DCE4EC] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#0F2942]">3. ลักษณะของพื้นแผล</span>
-                  <span className="text-xs font-mono font-semibold text-[#0E5A6D]">
-                    {tissueScore} คะแนน
+                  <span
+                    className={`text-xs font-mono font-semibold ${
+                      tissueScore !== null ? 'text-[#0E5A6D]' : 'text-[#B45309]'
+                    }`}
+                  >
+                    {tissueScore !== null ? `${tissueScore} คะแนน` : 'ยังไม่เลือก'}
                   </span>
                 </div>
                 <div className="space-y-2">

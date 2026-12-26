@@ -91,7 +91,7 @@
         },
         "initialCare": {
           "type": "string",
-          "maxLength": 3000
+          "maxLength": 9000
         },
         "healedDate": {
           "type": "string",

@@ -7,13 +7,19 @@ import {
   BRADEN_SCHEDULE_NOTES,
   calculateBradenTotal,
   calculatePushAreaScore,
-  GRADING_OPTIONS,
+  IAD_GRADING_OPTIONS,
   interpretBradenRisk,
+  PI_GRADING_OPTIONS,
+  PREVENTION_BUNDLE_OPTIONS,
   PUSH_AREA_SCALE,
   PUSH_EXUDATE_OPTIONS,
   PUSH_TISSUE_OPTIONS,
+  WOUND_MANAGEMENT_OPTIONS,
   WOUND_ORIGIN_LABELS,
+  WOUND_TYPE_IAD,
   WOUND_TYPE_OPTIONS,
+  WOUND_TYPE_PI,
+  type CareChecklistItem,
 } from '../constants/clinicalData';
 import type {
   BradenDetails,
@@ -40,12 +46,46 @@ const DEFAULT_BRADEN: BradenDetails = {
   frictionShear: 2,
 };
 
-const QUICK_CARE_TEMPLATES = [
-  'ทำความสะอาดแผลด้วย 0.9% NSS, ปิดด้วย Foam dressing, พลิกตะแคงตัวทุก 2 ชั่วโมง',
-  'ทำความสะอาด 0.9% NSS, ปิด Hydrocolloid dressing, ใช้เบาะลมสลับแรงดันและรองส้นเท้า',
-  'ทำความสะอาดผิวหนังอย่างอ่อนโยน, ทา Barrier cream ป้องกันความอับชื้น, ดูแลความสะอาดหลังขับถ่ายทันที',
-  'ดูแลจุดกดทับจากอุปกรณ์การแพทย์ (MDRPI), รองด้วย Soft silicone foam และปรับตำแหน่งยึดสาย',
-];
+function parseWoundTypesFromRecord(rawValue: string | undefined): string[] {
+  if (!rawValue || !rawValue.trim()) return [];
+  const lower = rawValue.toLowerCase();
+  const result: string[] = [];
+  if (lower.includes('pressure') || lower.includes('(pi)') || lower.includes('แผลกดทับ')) {
+    result.push(WOUND_TYPE_PI);
+  }
+  if (lower.includes('incontinence') || lower.includes('iad')) {
+    result.push(WOUND_TYPE_IAD);
+  }
+  return result;
+}
+
+function parseGradingsFromRecord(
+  rawGrading: string | undefined,
+  woundTypes: string[]
+): { piGrading: string; iadGrading: string } {
+  const raw = (rawGrading || '').trim();
+  let piGrading = '';
+  let iadGrading = '';
+
+  if (raw) {
+    if (raw.includes('DTPI') || raw.includes('Deep Tissue Injury')) {
+      piGrading = 'Deep Tissue Injury / DTI';
+    } else {
+      const piMatch = PI_GRADING_OPTIONS.find((opt) => raw.includes(opt.value));
+      if (piMatch) piGrading = piMatch.value;
+    }
+
+    const iadMatch = IAD_GRADING_OPTIONS.find((opt) => raw.includes(opt.value));
+    if (iadMatch) iadGrading = iadMatch.value;
+
+    // Fallback for legacy single PI record labels like "Mucosal Membrane PI"
+    if (!piGrading && !iadGrading && woundTypes.includes(WOUND_TYPE_PI)) {
+      piGrading = PI_GRADING_OPTIONS[0].value;
+    }
+  }
+
+  return { piGrading, iadGrading };
+}
 
 function parseMultiSelection(
   rawValue: string | undefined,
@@ -92,6 +132,44 @@ function serializeMultiSelection(selected: string[], otherText: string): string 
     .join(', ');
 }
 
+function getAllChecklistEntries(items: CareChecklistItem[]): { id: string; text: string }[] {
+  const flat: { id: string; text: string }[] = [];
+  items.forEach((item) => {
+    if (item.subItems && item.subItems.length > 0) {
+      item.subItems.forEach((sub) => flat.push({ id: sub.id, text: sub.text }));
+    } else {
+      flat.push({ id: item.id, text: item.text });
+    }
+  });
+  return flat;
+}
+
+const ALL_PREVENTION_ENTRIES = getAllChecklistEntries(PREVENTION_BUNDLE_OPTIONS);
+const ALL_MANAGEMENT_ENTRIES = getAllChecklistEntries(WOUND_MANAGEMENT_OPTIONS);
+
+function formatCareChecklistText(
+  preventionIds: string[],
+  managementIds: string[]
+): string {
+  const lines: string[] = [];
+  const prevTexts = ALL_PREVENTION_ENTRIES.filter((e) => preventionIds.includes(e.id)).map(
+    (e) => `- ${e.text}`
+  );
+  if (prevTexts.length > 0) {
+    lines.push('Prevention Bundle:');
+    lines.push(...prevTexts);
+  }
+  const mgmtTexts = ALL_MANAGEMENT_ENTRIES.filter((e) => managementIds.includes(e.id)).map(
+    (e) => `- ${e.text}`
+  );
+  if (mgmtTexts.length > 0) {
+    if (lines.length > 0) lines.push('');
+    lines.push('Wound Management:');
+    lines.push(...mgmtTexts);
+  }
+  return lines.join('\n');
+}
+
 export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   isOpen,
   editingRecord,
@@ -104,18 +182,18 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   const [hn, setHn] = useState('');
   const [patientName, setPatientName] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
-  const [age, setAge] = useState<number>(65);
+  const [age, setAge] = useState<string>('');
   const [admitDate, setAdmitDate] = useState(todayIso);
   const [woundDiscoveredDate, setWoundDiscoveredDate] = useState(todayIso);
   const [woundOriginType, setWoundOriginType] = useState<WoundOriginType>('hospital');
   const [woundOriginDetail, setWoundOriginDetail] = useState('');
-  const [selectedWoundTypes, setSelectedWoundTypes] = useState<string[]>([WOUND_TYPE_OPTIONS[0]]);
-  const [otherWoundTypeText, setOtherWoundTypeText] = useState('');
+  const [selectedWoundTypes, setSelectedWoundTypes] = useState<string[]>([]);
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [otherSiteText, setOtherSiteText] = useState('');
+  const [piGrading, setPiGrading] = useState<string>('');
+  const [iadGrading, setIadGrading] = useState<string>('');
   const [widthCm, setWidthCm] = useState<string>('2.0');
   const [lengthCm, setLengthCm] = useState<string>('2.5');
-  const [grading, setGrading] = useState(GRADING_OPTIONS[1]);
 
   const [bradenDetails, setBradenDetails] = useState<BradenDetails>(DEFAULT_BRADEN);
   const [bradenAdmissionScore, setBradenAdmissionScore] = useState<string>('12');
@@ -124,6 +202,8 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   const [tissueScore, setTissueScore] = useState<number>(2);
   const [manualAreaScoreOverride, setManualAreaScoreOverride] = useState<number | null>(null);
 
+  const [selectedPreventionIds, setSelectedPreventionIds] = useState<string[]>([]);
+  const [selectedManagementIds, setSelectedManagementIds] = useState<string[]>([]);
   const [initialCare, setInitialCare] = useState('');
   const [healedDate, setHealedDate] = useState('');
   const [nurseEmployeeId, setNurseEmployeeId] = useState(session.employeeId);
@@ -136,32 +216,42 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
     if (!isOpen) return;
     setError('');
     if (editingRecord) {
-      const parsedTypes = parseMultiSelection(editingRecord.woundType, WOUND_TYPE_OPTIONS);
+      const parsedTypes = parseWoundTypesFromRecord(editingRecord.woundType);
       const parsedSites = parseMultiSelection(editingRecord.anatomicalSite, ANATOMICAL_SITE_OPTIONS);
+      const parsedGrades = parseGradingsFromRecord(editingRecord.grading, parsedTypes);
+      const existingCareText = editingRecord.initialCare || '';
 
       setHn(editingRecord.hn);
       setPatientName(editingRecord.patientName);
       setDiagnosis(editingRecord.diagnosis);
-      setAge(editingRecord.age);
+      setAge(editingRecord.age !== undefined && editingRecord.age !== null ? String(editingRecord.age) : '');
       setAdmitDate(editingRecord.admitDate);
       setWoundDiscoveredDate(editingRecord.woundDiscoveredDate);
       setWoundOriginType(editingRecord.woundOriginType);
       setWoundOriginDetail(editingRecord.woundOriginDetail || '');
-      setSelectedWoundTypes(
-        parsedTypes.selected.length > 0 ? parsedTypes.selected : [WOUND_TYPE_OPTIONS[0]]
-      );
-      setOtherWoundTypeText(parsedTypes.otherText);
+      setSelectedWoundTypes(parsedTypes);
       setSelectedSites(parsedSites.selected);
       setOtherSiteText(parsedSites.otherText);
+      setPiGrading(parsedGrades.piGrading);
+      setIadGrading(parsedGrades.iadGrading);
       setWidthCm(String(editingRecord.widthCm));
       setLengthCm(String(editingRecord.lengthCm));
-      setGrading(editingRecord.grading);
       setBradenDetails(editingRecord.bradenDetails);
       setBradenAdmissionScore(String(editingRecord.bradenAdmissionScore));
       setExudateScore(editingRecord.pushDetails.exudateScore);
       setTissueScore(editingRecord.pushDetails.tissueScore);
       setManualAreaScoreOverride(editingRecord.pushDetails.lengthWidthScore);
-      setInitialCare(editingRecord.initialCare);
+      setSelectedPreventionIds(
+        ALL_PREVENTION_ENTRIES.filter((entry) => existingCareText.includes(entry.text)).map(
+          (e) => e.id
+        )
+      );
+      setSelectedManagementIds(
+        ALL_MANAGEMENT_ENTRIES.filter((entry) => existingCareText.includes(entry.text)).map(
+          (e) => e.id
+        )
+      );
+      setInitialCare(existingCareText);
       setHealedDate(editingRecord.healedDate || '');
       setNurseEmployeeId(editingRecord.nurseEmployeeId);
       setNurseName(editingRecord.nurseName || '');
@@ -169,24 +259,26 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       setHn('');
       setPatientName('');
       setDiagnosis('');
-      setAge(65);
+      setAge('');
       setAdmitDate(todayIso);
       setWoundDiscoveredDate(todayIso);
       setWoundOriginType('hospital');
       setWoundOriginDetail('');
-      setSelectedWoundTypes([WOUND_TYPE_OPTIONS[0]]);
-      setOtherWoundTypeText('');
+      setSelectedWoundTypes([]);
       setSelectedSites([]);
       setOtherSiteText('');
+      setPiGrading('');
+      setIadGrading('');
       setWidthCm('2.0');
       setLengthCm('2.5');
-      setGrading(GRADING_OPTIONS[1]);
       setBradenDetails(DEFAULT_BRADEN);
       setBradenAdmissionScore('13');
       setExudateScore(1);
       setTissueScore(2);
       setManualAreaScoreOverride(null);
-      setInitialCare(QUICK_CARE_TEMPLATES[0]);
+      setSelectedPreventionIds([]);
+      setSelectedManagementIds([]);
+      setInitialCare('');
       setHealedDate('');
       setNurseEmployeeId(session.employeeId);
       setNurseName(session.displayName);
@@ -207,16 +299,53 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
   const bradenTotal = useMemo(() => calculateBradenTotal(bradenDetails), [bradenDetails]);
   const bradenRisk = useMemo(() => interpretBradenRisk(bradenTotal), [bradenTotal]);
 
+  const hasPI = selectedWoundTypes.includes(WOUND_TYPE_PI);
+  const hasIAD = selectedWoundTypes.includes(WOUND_TYPE_IAD);
+  const isStep2Unlocked = selectedWoundTypes.length > 0;
+  const isStep3Unlocked = isStep2Unlocked && selectedSites.length > 0;
+  const isGradingComplete =
+    isStep3Unlocked && (!hasPI || Boolean(piGrading)) && (!hasIAD || Boolean(iadGrading));
+  const isStep4Unlocked = isGradingComplete;
+
+  const combinedGrading = useMemo(() => {
+    if (hasPI && hasIAD) {
+      return `PI: ${piGrading}, IAD: ${iadGrading}`;
+    }
+    if (hasPI) return piGrading;
+    if (hasIAD) return iadGrading;
+    return '';
+  }, [hasPI, hasIAD, piGrading, iadGrading]);
+
   const toggleWoundType = (opt: string) => {
-    setSelectedWoundTypes((prev) =>
-      prev.includes(opt) ? prev.filter((item) => item !== opt) : [...prev, opt]
-    );
+    setSelectedWoundTypes((prev) => {
+      const exists = prev.includes(opt);
+      const next = exists ? prev.filter((item) => item !== opt) : [...prev, opt];
+      if (exists && opt === WOUND_TYPE_PI) setPiGrading('');
+      if (exists && opt === WOUND_TYPE_IAD) setIadGrading('');
+      return next;
+    });
   };
 
   const toggleSite = (site: string) => {
     setSelectedSites((prev) =>
       prev.includes(site) ? prev.filter((item) => item !== site) : [...prev, site]
     );
+  };
+
+  const togglePreventionItem = (id: string) => {
+    setSelectedPreventionIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      setInitialCare(formatCareChecklistText(next, selectedManagementIds));
+      return next;
+    });
+  };
+
+  const toggleManagementItem = (id: string) => {
+    setSelectedManagementIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      setInitialCare(formatCareChecklistText(selectedPreventionIds, next));
+      return next;
+    });
   };
 
   if (!isOpen) return null;
@@ -234,20 +363,33 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       setError('กรุณากรอกชื่อผู้ป่วยและ Diagnosis ให้ครบถ้วน');
       return;
     }
-    if (selectedWoundTypes.length === 0) {
-      setError('กรุณาเลือกชนิดของแผลอย่างน้อย 1 ตัวเลือก');
+    const parsedAge = Number(age);
+    if (age.trim() === '' || !Number.isFinite(parsedAge) || parsedAge < 0 || parsedAge > 130) {
+      setError('กรุณากรอกอายุผู้ป่วยให้ถูกต้อง (0-130 ปี)');
       return;
     }
-    if (selectedWoundTypes.includes('อื่นๆ') && !otherWoundTypeText.trim()) {
-      setError('กรุณาระบุรายละเอียดชนิดของแผล (อื่นๆ)');
+    if (selectedWoundTypes.length === 0) {
+      setError('กรุณาเลือกชนิดของแผลอย่างน้อย 1 ตัวเลือก (ขั้นที่ 1)');
       return;
     }
     if (selectedSites.length === 0) {
-      setError('กรุณาเลือกตำแหน่งแผลอย่างน้อย 1 ตำแหน่ง');
+      setError('กรุณาเลือกตำแหน่งแผลอย่างน้อย 1 ตำแหน่ง (ขั้นที่ 2)');
       return;
     }
     if (selectedSites.includes('อื่นๆ') && !otherSiteText.trim()) {
       setError('กรุณาระบุรายละเอียดตำแหน่งแผล (อื่นๆ)');
+      return;
+    }
+    if (hasPI && !piGrading) {
+      setError('กรุณาเลือกระดับ Grading / Stage สำหรับ Pressure injury (PI)');
+      return;
+    }
+    if (hasIAD && !iadGrading) {
+      setError('กรุณาเลือกระดับ Category สำหรับ Incontinence-Associated Dermatitis (IAD)');
+      return;
+    }
+    if (!initialCare.trim()) {
+      setError('กรุณาเลือกหรือกรอกแนวทางการดูแล/การจัดการแผลเบื้องต้น');
       return;
     }
     if (!nurseEmployeeId.trim()) {
@@ -258,7 +400,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
     const admissionScoreNum = Math.min(23, Math.max(6, parseInt(bradenAdmissionScore, 10) || bradenTotal));
     const sizingDisplay = `${numericWidth} x ${numericLength} cm (${areaCm2} cm²)`;
     const status = healedDate ? 'healed' : 'active';
-    const serializedWoundType = serializeMultiSelection(selectedWoundTypes, otherWoundTypeText);
+    const serializedWoundType = selectedWoundTypes.join(', ');
     const serializedSite = serializeMultiSelection(selectedSites, otherSiteText);
     const originDetailClean = (
       woundOriginDetail.trim() || WOUND_ORIGIN_LABELS[woundOriginType]
@@ -285,7 +427,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       hn: hnClean,
       patientName: patientName.trim().slice(0, BLUEPRINT_LIMITS.patientNameMax),
       diagnosis: diagnosis.trim().slice(0, BLUEPRINT_LIMITS.diagnosisMax),
-      age: Math.min(130, Math.max(0, Math.round(Number(age) || 0))),
+      age: Math.min(130, Math.max(0, Math.round(parsedAge))),
       admitDate,
       woundDiscoveredDate,
       woundOriginType,
@@ -296,7 +438,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
       lengthCm: numericLength,
       areaCm2,
       sizingDisplay,
-      grading,
+      grading: combinedGrading,
       bradenAdmissionScore: admissionScoreNum,
       bradenScore: bradenTotal,
       bradenRiskLevel: bradenRisk.label,
@@ -424,8 +566,9 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                   min={0}
                   max={130}
                   value={age}
-                  onChange={(e) => setAge(Number(e.target.value))}
+                  onChange={(e) => setAge(e.target.value)}
                   disabled={Boolean(editingRecord && session.role !== 'admin')}
+                  placeholder="อายุ (ปี)"
                   className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] rounded-lg disabled:bg-[#F1F5F9]"
                 />
               </div>
@@ -515,16 +658,18 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#334E68]">
-                    ชนิดของแผล (เลือกได้หลายตัวเลือก) <span className="text-[#B91C1C]">*</span>
+              {/* Step 1: Wound Type */}
+              <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-[#DCE4EC] bg-[#F8FAFC]/60 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#0F2942]">
+                    ขั้นที่ 1 · ชนิดของแผล (เลือกได้หลายตัวเลือก){' '}
+                    <span className="text-[#B91C1C]">*</span>
                   </label>
                   <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
-                    เลือกแล้ว {selectedWoundTypes.length} รายการ
+                    เลือกแล้ว {selectedWoundTypes.length} ชนิด
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {WOUND_TYPE_OPTIONS.map((t) => {
                     const checked = selectedWoundTypes.includes(t);
                     return (
@@ -532,7 +677,7 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                         key={t}
                         type="button"
                         onClick={() => toggleWoundType(t)}
-                        className={`px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+                        className={`px-3.5 py-2.5 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
                           checked
                             ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
                             : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
@@ -552,138 +697,233 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                     );
                   })}
                 </div>
-                {selectedWoundTypes.includes('อื่นๆ') && (
-                  <div className="pt-1">
-                    <input
-                      type="text"
-                      required
-                      value={otherWoundTypeText}
-                      onChange={(e) => setOtherWoundTypeText(e.target.value)}
-                      placeholder="โปรดระบุชนิดของแผลอื่นๆ..."
-                      maxLength={120}
-                      className="w-full px-3 py-2 text-sm border border-[#0E5A6D] bg-[#F8FCFD] rounded-lg"
-                    />
-                  </div>
-                )}
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#334E68]">
-                    ตำแหน่งแผล (เลือกได้หลายตัวเลือก) <span className="text-[#B91C1C]">*</span>
+              {/* Step 2: Anatomical Site */}
+              <div
+                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-2.5 transition-colors ${
+                  isStep2Unlocked
+                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
+                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#0F2942]">
+                    ขั้นที่ 2 · ตำแหน่งแผล (เลือกได้หลายตัวเลือก){' '}
+                    <span className="text-[#B91C1C]">*</span>
                   </label>
                   <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
-                    เลือกแล้ว {selectedSites.length} ตำแหน่ง
+                    {isStep2Unlocked ? `เลือกแล้ว ${selectedSites.length} ตำแหน่ง` : 'รอเลือกชนิดแผล'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                  {ANATOMICAL_SITE_OPTIONS.map((site) => {
-                    const checked = selectedSites.includes(site);
-                    return (
-                      <button
-                        key={site}
-                        type="button"
-                        onClick={() => toggleSite(site)}
-                        className={`px-2.5 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-1.5 ${
-                          checked
-                            ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
-                            : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
-                        }`}
-                      >
-                        <span className="truncate">{site}</span>
-                        <span
-                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
-                              : 'border-[#CBD5E1] bg-white'
-                          }`}
-                        >
-                          {checked && <Check className="w-3 h-3" />}
-                        </span>
-                      </button>
-                    );
-                  })}
+                {!isStep2Unlocked ? (
+                  <p className="text-xs text-[#627D98] py-2">
+                    กรุณาเลือกชนิดของแผลในขั้นที่ 1 ก่อน เพื่อแสดงตัวเลือกตำแหน่งแผล
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                      {ANATOMICAL_SITE_OPTIONS.map((site) => {
+                        const checked = selectedSites.includes(site);
+                        return (
+                          <button
+                            key={site}
+                            type="button"
+                            onClick={() => toggleSite(site)}
+                            className={`px-2.5 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-1.5 ${
+                              checked
+                                ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
+                                : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                            }`}
+                          >
+                            <span className="truncate">{site}</span>
+                            <span
+                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                checked
+                                  ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
+                                  : 'border-[#CBD5E1] bg-white'
+                              }`}
+                            >
+                              {checked && <Check className="w-3 h-3" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedSites.includes('อื่นๆ') && (
+                      <div className="pt-1">
+                        <input
+                          type="text"
+                          required
+                          value={otherSiteText}
+                          onChange={(e) => setOtherSiteText(e.target.value)}
+                          placeholder="โปรดระบุตำแหน่งแผลอื่นๆ..."
+                          maxLength={120}
+                          className="w-full px-3 py-2 text-sm border border-[#0E5A6D] bg-[#F8FCFD] rounded-lg"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Step 3: Grading / Stage */}
+              <div
+                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-3 transition-colors ${
+                  isStep3Unlocked
+                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
+                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#0F2942]">
+                    ขั้นที่ 3 · ระดับ / Grading / Stage ของแผล{' '}
+                    <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <span className="text-[11px] font-mono text-[#0E5A6D]">
+                    {combinedGrading || (isStep3Unlocked ? 'กรุณาเลือกระดับแผล' : 'รอเลือกตำแหน่งแผล')}
+                  </span>
                 </div>
-                {selectedSites.includes('อื่นๆ') && (
-                  <div className="pt-1">
-                    <input
-                      type="text"
-                      required
-                      value={otherSiteText}
-                      onChange={(e) => setOtherSiteText(e.target.value)}
-                      placeholder="โปรดระบุตำแหน่งแผลอื่นๆ..."
-                      maxLength={120}
-                      className="w-full px-3 py-2 text-sm border border-[#0E5A6D] bg-[#F8FCFD] rounded-lg"
-                    />
+                {!isStep3Unlocked ? (
+                  <p className="text-xs text-[#627D98] py-2">
+                    กรุณาเลือกตำแหน่งแผลในขั้นที่ 2 ก่อน เพื่อระบุระดับความรุนแรงของแผล
+                  </p>
+                ) : (
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${hasPI && hasIAD ? 'lg:grid-cols-2' : ''}`}
+                  >
+                    {hasPI && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#0B4858]">
+                          Pressure injury (PI) — Grading / Stage
+                        </div>
+                        <div className="space-y-1.5">
+                          {PI_GRADING_OPTIONS.map((opt) => {
+                            const selected = piGrading === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => setPiGrading(opt.value)}
+                                className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+                                  selected
+                                    ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
+                                    : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                }`}
+                              >
+                                <span className="leading-snug">{opt.label}</span>
+                                {selected && <Check className="w-4 h-4 text-[#0E5A6D] shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {hasIAD && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#0B4858]">
+                          Incontinence-Associated Dermatitis (IAD) — Category
+                        </div>
+                        <div className="space-y-1.5">
+                          {IAD_GRADING_OPTIONS.map((opt) => {
+                            const selected = iadGrading === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => setIadGrading(opt.value)}
+                                className={`w-full px-3 py-2 text-xs text-left rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+                                  selected
+                                    ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-semibold'
+                                    : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                                }`}
+                              >
+                                <span className="leading-snug">{opt.label}</span>
+                                {selected && <Check className="w-4 h-4 text-[#0E5A6D] shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#334E68] mb-1">
-                  Sizing กว้าง (cm.) <span className="text-[#B91C1C]">*</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  max={200}
-                  required
-                  value={widthCm}
-                  onChange={(e) => {
-                    setWidthCm(e.target.value);
-                    setManualAreaScoreOverride(null);
-                  }}
-                  className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334E68] mb-1">
-                  Sizing ยาว (cm.) <span className="text-[#B91C1C]">*</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  max={200}
-                  required
-                  value={lengthCm}
-                  onChange={(e) => {
-                    setLengthCm(e.target.value);
-                    setManualAreaScoreOverride(null);
-                  }}
-                  className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334E68] mb-1">
-                  Grading / Stage ของแผล <span className="text-[#B91C1C]">*</span>
-                </label>
-                <select
-                  value={grading}
-                  onChange={(e) => setGrading(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-[#CBD5E1] rounded-lg bg-white"
-                >
-                  {GRADING_OPTIONS.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334E68] mb-1">
-                  วันที่แผลหาย (ถ้าหายแล้ว)
-                </label>
-                <input
-                  type="date"
-                  value={healedDate}
-                  onChange={(e) => setHealedDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] rounded-lg"
-                />
+              {/* Step 4: Sizing & Healed Date */}
+              <div
+                className={`sm:col-span-2 lg:col-span-4 rounded-xl border p-4 space-y-3 transition-colors ${
+                  isStep4Unlocked
+                    ? 'border-[#DCE4EC] bg-[#F8FAFC]/60'
+                    : 'border-dashed border-[#CBD5E1] bg-[#F8FAFC]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#0F2942]">
+                    ขั้นที่ 4 · ขนาดแผล (Sizing) และวันที่แผลหาย{' '}
+                    <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
+                    {isStep4Unlocked
+                      ? `พื้นที่แผล ${areaCm2} cm²`
+                      : 'รอเลือกระดับแผล'}
+                  </span>
+                </div>
+                {!isStep4Unlocked ? (
+                  <p className="text-xs text-[#627D98] py-2">
+                    กรุณาเลือกระดับของแผลในขั้นที่ 3 ก่อน เพื่อกรอกขนาดแผล (กว้าง × ยาว)
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#334E68] mb-1">
+                        Sizing กว้าง (cm.) <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        max={200}
+                        required
+                        value={widthCm}
+                        onChange={(e) => {
+                          setWidthCm(e.target.value);
+                          setManualAreaScoreOverride(null);
+                        }}
+                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#334E68] mb-1">
+                        Sizing ยาว (cm.) <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        max={200}
+                        required
+                        value={lengthCm}
+                        onChange={(e) => {
+                          setLengthCm(e.target.value);
+                          setManualAreaScoreOverride(null);
+                        }}
+                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#334E68] mb-1">
+                        วันที่แผลหาย (ถ้าหายแล้ว)
+                      </label>
+                      <input
+                        type="date"
+                        value={healedDate}
+                        onChange={(e) => setHealedDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono border border-[#CBD5E1] bg-white rounded-lg"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -914,22 +1154,144 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
               04. การดูแล/การจัดการแผลเบื้องต้น และผู้บันทึกข้อมูล
             </h3>
 
-            {/* Quick Care Preset Buttons for Nurse Convenience */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-[#627D98]">
-                เลือกแนวทางดูแลแผลที่ใช้บ่อยใน CCU (คลิกเพื่อกรอกข้อความอัตโนมัติ):
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_CARE_TEMPLATES.map((tpl, idx) => (
+            {/* 2-Column Care Checklist: Prevention Bundle & Wound Management */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-medium text-[#334E68]">
+                  เลือกแนวทางดูแลแผลที่ใช้บ่อยใน CCU (เลือกได้หลายตัวเลือกทั้ง 2 ฝั่ง · คลิกเพื่อกรอกข้อความอัตโนมัติ):
+                </div>
+                {(selectedPreventionIds.length > 0 || selectedManagementIds.length > 0) && (
                   <button
-                    key={idx}
                     type="button"
-                    onClick={() => setInitialCare(tpl)}
-                    className="px-3 py-1.5 text-xs text-[#243B53] bg-[#F3F6F8] border border-[#DCE4EC] rounded-lg hover:bg-[#EBF5F7] hover:border-[#0E5A6D] transition-colors text-left"
+                    onClick={() => {
+                      setSelectedPreventionIds([]);
+                      setSelectedManagementIds([]);
+                      setInitialCare('');
+                    }}
+                    className="text-[11px] font-medium text-[#B91C1C] hover:underline"
                   >
-                    + {tpl.slice(0, 46)}...
+                    ล้างตัวเลือกที่เลือก
                   </button>
-                ))}
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Left Column: 1. Prevention Bundle */}
+                <div className="rounded-xl border border-[#DCE4EC] bg-[#F8FAFC] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-[#DCE4EC] pb-2">
+                    <h4 className="text-xs font-bold text-[#0F2942]">1. Prevention Bundle</h4>
+                    <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
+                      เลือกแล้ว {selectedPreventionIds.length} รายการ
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {PREVENTION_BUNDLE_OPTIONS.map((item) => {
+                      const checked = selectedPreventionIds.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => togglePreventionItem(item.id)}
+                          className={`w-full px-3 py-2.5 text-xs text-left rounded-lg border transition-colors flex items-start gap-2.5 ${
+                            checked
+                              ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-medium'
+                              : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
+                                : 'border-[#CBD5E1] bg-white'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className="leading-relaxed">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Right Column: 2. Wound Management */}
+                <div className="rounded-xl border border-[#DCE4EC] bg-[#F8FAFC] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-[#DCE4EC] pb-2">
+                    <h4 className="text-xs font-bold text-[#0F2942]">2. Wound Management</h4>
+                    <span className="text-[11px] font-mono text-[#0E5A6D] tabular-nums">
+                      เลือกแล้ว {selectedManagementIds.length} รายการ
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {WOUND_MANAGEMENT_OPTIONS.map((item) => {
+                      if (item.subItems && item.subItems.length > 0) {
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-[#CBD5E1] bg-white p-3 space-y-2"
+                          >
+                            <div className="text-xs font-semibold text-[#0F2942]">
+                              {item.label}
+                            </div>
+                            <div className="space-y-1.5 pl-1">
+                              {item.subItems.map((sub) => {
+                                const subChecked = selectedManagementIds.includes(sub.id);
+                                return (
+                                  <button
+                                    key={sub.id}
+                                    type="button"
+                                    onClick={() => toggleManagementItem(sub.id)}
+                                    className={`w-full px-2.5 py-2 text-xs text-left rounded-md border transition-colors flex items-start gap-2 ${
+                                      subChecked
+                                        ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-medium'
+                                        : 'bg-[#F8FAFC] border-[#DCE4EC] text-[#334E68] hover:bg-[#EDF2F5]'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 ${
+                                        subChecked
+                                          ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
+                                          : 'border-[#CBD5E1] bg-white'
+                                      }`}
+                                    >
+                                      {subChecked && <Check className="w-3 h-3" />}
+                                    </span>
+                                    <span className="leading-relaxed">• {sub.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const checked = selectedManagementIds.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleManagementItem(item.id)}
+                          className={`w-full px-3 py-2.5 text-xs text-left rounded-lg border transition-colors flex items-start gap-2.5 ${
+                            checked
+                              ? 'bg-[#EBF5F7] border-[#0E5A6D] text-[#0B4858] font-medium'
+                              : 'bg-white border-[#CBD5E1] text-[#334E68] hover:bg-[#F8FAFC]'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-[#0E5A6D] border-[#0E5A6D] text-white'
+                                : 'border-[#CBD5E1] bg-white'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className="leading-relaxed">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -941,10 +1303,11 @@ export const AssessmentFormModal: React.FC<AssessmentFormModalProps> = ({
                 </label>
                 <textarea
                   required
-                  rows={3}
+                  rows={5}
                   value={initialCare}
                   onChange={(e) => setInitialCare(e.target.value)}
                   maxLength={BLUEPRINT_LIMITS.initialCareMax}
+                  placeholder="คลิกเลือกจาก Prevention Bundle / Wound Management ด้านบน หรือพิมพ์รายละเอียดเพิ่มเติม"
                   className="w-full px-3 py-2 text-sm border border-[#CBD5E1] rounded-lg"
                 />
               </div>

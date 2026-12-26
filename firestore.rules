@@ -123,7 +123,7 @@ service cloud.firestore {
         && data.pushScore is int && data.pushScore >= 0 && data.pushScore <= 17
         && isValidPushDetails()
         && data.pushHistory is list && data.pushHistory.size() >= 1 && data.pushHistory.size() <= 30 && isValidPushHistoryItem()
-        && data.initialCare is string && data.initialCare.size() <= 3000
+        && data.initialCare is string && data.initialCare.size() <= 9000
         && data.healedDate is string && data.healedDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')
         && data.status in ['active', 'healed']
         && data.nurseEmployeeId is string && data.nurseEmployeeId.size() <= 120

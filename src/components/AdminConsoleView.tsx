@@ -181,7 +181,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
       if (hnQuery.trim() && !r.hn.toLowerCase().includes(hnQuery.trim().toLowerCase())) {
         return false;
       }
-      if (gradingFilter !== 'all' && r.grading !== gradingFilter) return false;
+      if (gradingFilter !== 'all') {
+        const g = r.grading || '';
+        const matched =
+          gradingFilter === 'Deep Tissue Injury / DTI'
+            ? g.includes('Deep Tissue Injury') || g.includes('DTPI') || g.includes('DTI')
+            : g.includes(gradingFilter);
+        if (!matched) return false;
+      }
       if (originFilter !== 'all' && r.woundOriginType !== originFilter) return false;
       return true;
     });

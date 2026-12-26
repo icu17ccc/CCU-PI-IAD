@@ -250,10 +250,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [statsRecords, period, selectedDate, selectedMonth, selectedYear]);
 
-  // Grading Doughnut Chart (Muted Clinical Palette)
+  // Grading Doughnut Chart (Muted Clinical Palette for PI Stages & IAD Categories)
   const gradingData = useMemo(() => {
+    const matchesGrading = (raw: string, stage: string) => {
+      if (!raw) return false;
+      if (stage === 'Deep Tissue Injury / DTI') {
+        return raw.includes('Deep Tissue Injury') || raw.includes('DTPI') || raw.includes('DTI');
+      }
+      return raw.includes(stage);
+    };
     const counts = GRADING_OPTIONS.map(
-      (stage) => filteredStats.filter((r) => r.grading === stage).length
+      (stage) => filteredStats.filter((r) => matchesGrading(r.grading || '', stage)).length
     );
     return {
       labels: GRADING_OPTIONS,
@@ -267,7 +274,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             '#B91C1C',
             '#6B4C9A',
             '#9F1239',
-            '#64748B',
+            '#2E8B57',
+            '#14B8A6',
+            '#0284C7',
           ],
           borderWidth: 2,
           borderColor: '#FFFFFF',

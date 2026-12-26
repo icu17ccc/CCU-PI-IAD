@@ -24,8 +24,8 @@ export const BLUEPRINT_LIMITS = {
   gradingBytesMax: 240,
   bradenRiskLevelMax: 60,
   bradenRiskLevelBytesMax: 180,
-  initialCareMax: 1000,
-  initialCareBytesMax: 3000,
+  initialCareMax: 3000,
+  initialCareBytesMax: 9000,
   nurseEmployeeIdMax: 40,
   nurseEmployeeIdBytesMax: 120,
   nurseNameMax: 100,
@@ -291,15 +291,10 @@ export const WOUND_ORIGIN_LABELS = {
   hospital: 'โรงพยาบาล',
 } as const;
 
-export const WOUND_TYPE_OPTIONS = [
-  'Pressure Injury (แผลกดทับ)',
-  'Medical Device-Related Pressure Injury (MDRPI)',
-  'IAD',
-  'MASD (แผลจากความอับชื้น)',
-  'Skin Tear (แผลผิวหนังฉีกขาด)',
-  'Surgical / Vascular Wound',
-  'อื่นๆ',
-];
+export const WOUND_TYPE_PI = 'Pressure injury (PI)';
+export const WOUND_TYPE_IAD = 'Incontinence-Associated Dermatitis (IAD)';
+
+export const WOUND_TYPE_OPTIONS = [WOUND_TYPE_PI, WOUND_TYPE_IAD] as const;
 
 export const ANATOMICAL_SITE_OPTIONS = [
   'ท้ายทอย',
@@ -322,14 +317,123 @@ export const ANATOMICAL_SITE_OPTIONS = [
   'อื่นๆ',
 ];
 
+export interface GradingOption {
+  value: string;
+  label: string;
+}
+
+export const PI_GRADING_OPTIONS: GradingOption[] = [
+  { value: 'Stage 1', label: 'Stage 1 (รอยแดงไม่จาง / ผิวหนังยังไม่แตก)' },
+  { value: 'Stage 2', label: 'Stage 2 (สูญเสียผิวหนังบางส่วน)' },
+  { value: 'Stage 3', label: 'Stage 3 (สูญเสียผิวหนังทุกชั้นถึงชั้นไขมัน)' },
+  { value: 'Stage 4', label: 'Stage 4 (ลึกถึงกล้ามเนื้อ เส้นเอ็น หรือกระดูก)' },
+  { value: 'Unstageable', label: 'Unstageable (ไม่สามารถระบุความลึกได้)' },
+  {
+    value: 'Deep Tissue Injury / DTI',
+    label: 'Deep Tissue Injury / DTI (บาดเจ็บเนื้อเยื่อชั้นลึก)',
+  },
+];
+
+export const IAD_GRADING_OPTIONS: GradingOption[] = [
+  { value: 'Category 0', label: 'Category 0 ผิวหนังปกติ' },
+  {
+    value: 'Category 1',
+    label: 'Category 1 ผิวหนังมีรอยแดง แต่ผิวหนังยังคงสภาพสมบูรณ์',
+  },
+  {
+    value: 'Category 2',
+    label: 'Category 2 ผิวหนังสูญเสียความสมบูรณ์หรือเป็นแผลเปิดตื้น',
+  },
+];
+
 export const GRADING_OPTIONS = [
   'Stage 1',
   'Stage 2',
   'Stage 3',
   'Stage 4',
   'Unstageable',
-  'Deep Tissue Pressure Injury (DTPI)',
-  'Mucosal Membrane PI',
+  'Deep Tissue Injury / DTI',
+  'Category 0',
+  'Category 1',
+  'Category 2',
+];
+
+export interface CareChecklistItem {
+  id: string;
+  label: string;
+  text: string;
+  subItems?: { id: string; label: string; text: string }[];
+}
+
+export const PREVENTION_BUNDLE_OPTIONS: CareChecklistItem[] = [
+  {
+    id: 'pb_risk_skin',
+    label: 'การประเมินความเสี่ยงและผิวหนัง',
+    text: 'การประเมินความเสี่ยงและผิวหนัง',
+  },
+  {
+    id: 'pb_skin_moisture',
+    label:
+      'การดูแลผิวหนังและความชื้น : ทำความสะอาดผิวด้วยผลิตภัณฑ์ที่มีค่า pH สมดุลกับผิว และทาครีมบำรุงให้ความชุ่มชื้น (moisturizer) และทาผลิตภัณฑ์เคลือบป้องกันผิว (barrier cream/film)',
+    text: 'การดูแลผิวหนังและความชื้น : ทำความสะอาดผิวด้วยผลิตภัณฑ์ที่มีค่า pH สมดุลกับผิว และทาครีมบำรุงให้ความชุ่มชื้น (moisturizer) และทาผลิตภัณฑ์เคลือบป้องกันผิว (barrier cream/film)',
+  },
+  {
+    id: 'pb_reposition',
+    label: 'การพลิกตะแคงตัวและการจัดท่า ทุก 2–4 ชั่วโมง',
+    text: 'การพลิกตะแคงตัวและการจัดท่า ทุก 2–4 ชั่วโมง',
+  },
+  {
+    id: 'pb_pressure_device',
+    label: 'อุปกรณ์ลดแรงกดและวัสดุป้องกัน : แปะแผ่นปิดแผลชนิดซิลิโคนโฟมหลายชั้น',
+    text: 'อุปกรณ์ลดแรงกดและวัสดุป้องกัน : แปะแผ่นปิดแผลชนิดซิลิโคนโฟมหลายชั้น',
+  },
+  {
+    id: 'pb_nutrition',
+    label: 'โภชนาการ',
+    text: 'โภชนาการ',
+  },
+];
+
+export const WOUND_MANAGEMENT_OPTIONS: CareChecklistItem[] = [
+  {
+    id: 'wm_assessment',
+    label:
+      'การประเมินแผล : บันทึกตำแหน่ง ระดับ (Stage) ขนาด (กว้าง x ยาว x ลึก) โพรงใต้แผล (undermining/tunneling) ลักษณะพื้นแผล ปริมาณสารคัดหลั่ง ขอบแผล และสัญญาณการติดเชื้อ',
+    text: 'การประเมินแผล : บันทึกตำแหน่ง ระดับ (Stage) ขนาด (กว้าง x ยาว x ลึก) โพรงใต้แผล (undermining/tunneling) ลักษณะพื้นแผล ปริมาณสารคัดหลั่ง ขอบแผล และสัญญาณการติดเชื้อ',
+  },
+  {
+    id: 'wm_cleansing',
+    label: 'การทำความสะอาดแผล โดยใช้ NSS',
+    text: 'การทำความสะอาดแผล โดยใช้ NSS',
+  },
+  {
+    id: 'wm_dressing',
+    label: 'การเลือกวัสดุปิดแผล',
+    text: 'การเลือกวัสดุปิดแผล',
+    subItems: [
+      {
+        id: 'wm_dressing_stage2',
+        label: 'แผลตื้น/ซึมน้อย (Stage 2): Hydrocolloid, Transparent film หรือ Thin foam',
+        text: 'การเลือกวัสดุปิดแผล (แผลตื้น/ซึมน้อย Stage 2): Hydrocolloid, Transparent film หรือ Thin foam',
+      },
+      {
+        id: 'wm_dressing_stage34',
+        label: 'แผลซึมปานกลาง–มาก (Stage 3–4): Polyurethane foam, Calcium alginate หรือ Hydrofiber',
+        text: 'การเลือกวัสดุปิดแผล (แผลซึมปานกลาง–มาก Stage 3–4): Polyurethane foam, Calcium alginate หรือ Hydrofiber',
+      },
+      {
+        id: 'wm_dressing_cavity',
+        label: 'แผลมีโพรงลึก: ใส่วัสดุเติมช่องว่าง (cavity filler) แบบหลวม ๆ ไม่ยัดแน่นจนกดเนื้อเยื่อ',
+        text: 'การเลือกวัสดุปิดแผล (แผลมีโพรงลึก): ใส่วัสดุเติมช่องว่าง (cavity filler) แบบหลวม ๆ ไม่ยัดแน่นจนกดเนื้อเยื่อ',
+      },
+    ],
+  },
+  {
+    id: 'wm_infection',
+    label:
+      'การจัดการติดเชื้อ : เฝ้าระวังอาการติดเชื้อเฉพาะที่ (บวม แดง ร้อน ปวดมากขึ้น มีหนอง กลิ่นเหม็น แผลไม่หาย) พิจารณาวัสดุปิดแผลที่มีสารต้านจุลชีพ (เช่น Silver dressing)',
+    text: 'การจัดการติดเชื้อ : เฝ้าระวังอาการติดเชื้อเฉพาะที่ (บวม แดง ร้อน ปวดมากขึ้น มีหนอง กลิ่นเหม็น แผลไม่หาย) พิจารณาวัสดุปิดแผลที่มีสารต้านจุลชีพ (เช่น Silver dressing)',
+  },
 ];
 
 export const HOSPITAL_UNIT_PRESETS = [

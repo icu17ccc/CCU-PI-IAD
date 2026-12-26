@@ -232,7 +232,7 @@ export const WoundDetailDrawer: React.FC<WoundDetailDrawerProps> = ({
           {/* Initial Care */}
           <div className="space-y-1.5">
             <h3 className="text-xs font-semibold text-[#334E68]">การดูแล/ การจัดการแผลเบื้องต้น</h3>
-            <p className="text-sm text-[#243B53] bg-white border border-[#DCE4EC] rounded-xl p-3.5 leading-relaxed">
+            <p className="text-sm text-[#243B53] bg-white border border-[#DCE4EC] rounded-xl p-3.5 leading-relaxed whitespace-pre-line">
               {record.initialCare}
             </p>
           </div>
